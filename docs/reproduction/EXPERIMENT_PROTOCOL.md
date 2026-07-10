@@ -1,0 +1,89 @@
+# Reproduction Experiment Protocol
+
+## Comparison groups
+
+1. original wb-mpc-locoman baseline (four-axis Z1 default preserved);
+2. six-axis RoLoMa-style NLP Problem 1;
+3. fixed-trajectory Problem 2 analysis of Problem 1;
+4. six-axis RoLoMa-style NLP Problem 3;
+5. separate minimum-over-time SUF research improvement.
+
+Problem 2 is an analysis result, not a distinct executable trajectory.
+
+## Configuration and seeds
+
+- Every run is launched from a versioned JSON configuration.
+- Deterministic optimization uses the configuration seed even when the solver
+  itself is deterministic.
+- Phase 6 uses paired seeds `0..9` across every executable method.
+- A changed parameter produces a new configuration file; original configs are
+  never overwritten.
+
+## Required artifacts
+
+Each result directory contains:
+
+```text
+manifest.json
+config.json
+raw_result.npz
+residuals.json
+solver.log
+```
+
+Plots are generated later from `raw_result.npz`; plotted data is never edited
+manually.
+
+`manifest.json` must include the git commit, dirty-worktree flag, experiment,
+method, configuration path/hash, seed, timestamp, host, solver name/version,
+termination status, objective, iterations, wall time, output file hashes, and
+all numerical metrics required by AGENTS.md.
+
+## Numerical acceptance
+
+- solver success must be explicit;
+- maximum equality residual: `1e-6`;
+- maximum inequality, joint, torque, and friction violation: `1e-6`;
+- stance-foot position error: `1e-5 m`;
+- end-effector position/orientation error: `1e-4 m` / `1e-3 rad`;
+- initial/final velocity norm: `1e-6`;
+- SUF base-equilibrium and robust-inequality residual: `1e-6`.
+
+Tolerances may not be relaxed without a decision entry and rerunning every
+affected comparison.
+
+## Paper-reference experiments
+
+- static/full-stance end-effector task for Problems 1–4;
+- wheel/lever-inspired hard end-effector path, labelled APPROXIMATION;
+- right-hind-foot lift for contact switching;
+- crawl plus manipulation / bucket-inspired task, labelled APPROXIMATION;
+- torque/friction reduction analysis for SUF monotonicity.
+
+Paper force ranges and timings are contextual references, not B2+Z1
+acceptance targets.
+
+## Simulation protocol
+
+MuJoCo disturbed experiments begin only after undisturbed tracking passes:
+
+- joint RMS error `<=0.05 rad`;
+- gripper RMS error `<=0.01 m`;
+- uncommanded stance slip `<=0.02 m`.
+
+Failure occurs if any condition holds:
+
+- base height below `0.35 m`;
+- absolute roll or pitch above `30 deg`;
+- stance-foot slip above `0.03 m`;
+- gripper error above `0.05 m` for at least `0.25 s`.
+
+Simulation applies declared finite disturbance directions and reports
+`tested_direction_failure_threshold`. This metric is not called SUF. Paired
+seed comparisons report every seed, median, spread, and number of non-decreasing
+pairs; no failed run is silently dropped.
+
+## Reporting labels
+
+Every conclusion uses one of `VERIFIED`, `PARTIALLY VERIFIED`, `NOT VERIFIED`,
+`BLOCKED`, or `APPROXIMATION`. Simulation does not verify hardware behavior.

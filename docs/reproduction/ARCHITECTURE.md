@@ -1,0 +1,108 @@
+# Reproduction Architecture
+
+## Existing baseline
+
+`main.py` constructs `B2_Z1(arm_joints=4)`, selects an OCP through
+`optimization.make_ocp`, and repeatedly solves a short-horizon tracking MPC.
+
+The baseline layers are:
+
+1. `utils/robot.py`: URDF/SRDF loading, reduced robot construction, limits,
+   and frame identifiers;
+2. `utils/gait_sequence.py`: periodic trot/walk/stand contact flags and swing
+   phase;
+3. `dynamics/`: Pinocchio/CasADi centroidal, acceleration, RNEA, and ABA
+   functions;
+4. `optimization/`: CasADi Opti formulations and Fatrop, Ipopt, or custom
+   OSQP-SQP interfaces;
+5. `main.py`: hard-coded targets, MPC loop, optional plotting, and MeshCat
+   playback.
+
+The baseline is preserved. RoLoMa modules are not registered in the existing
+OCP factory unless a later phase explicitly demonstrates that doing so is
+necessary and regression-tested.
+
+## Confirmed baseline differences from the paper
+
+- geometric time steps instead of an equal fixed step;
+- tangent increments relative to the current MPC initial state instead of a
+  standalone offline trajectory artifact;
+- explicit-Euler configuration propagation in the current RNEA OCP instead of
+  paper-style semi-implicit Euler;
+- torque bounds only for `tau_nodes` (default 3), not the whole horizon;
+- quadratic friction cones rather than four-sided inner pyramids;
+- stance-foot zero velocity rather than fixed stance-foot position;
+- velocity and end-effector force tracking rather than hard task poses and
+  zero initial/final velocity;
+- no `rho`, `K_lambda`, `K_tau`, or SUF constraints.
+
+## Proposed modules
+
+```text
+tasks/spec.py
+    immutable task/contact/bound specifications
+          |
+roloma/model.py ---- roloma/constraints.py
+          |                  |
+roloma/problem1.py -- robustness/suf_problem2.py
+          \                  /
+             roloma/problem3.py
+                      |
+        research/min_suf.py (separate method)
+                      |
+       experiments + result serialization
+                      |
+       simulation/mujoco_backend.py (Phase 6)
+```
+
+## Public data contracts
+
+`TaskSpec` contains the equal time grid, initial state, contact activity,
+stance targets, end-effector pose constraints, friction coefficients, model
+bounds, and seed.
+
+`TrajectoryResult` contains:
+
+- `time: [M]`;
+- `q: [M,nq]`, `v: [M,nv]`;
+- `a: [N,nv]`, `tau: [N,nj]`;
+- `lambda: [N,4,3]`;
+- `contact_active: [N,4]` and `foot_targets: [N,4,3]`;
+- solver metadata and a classified `ResidualReport`.
+
+`SufResult` contains:
+
+- `rho: [N]`;
+- `K_lambda: [N,12,3]` with zero rows for swing contacts;
+- `K_tau: [N,nj,3]` reconstructed without matrix inversion;
+- active-constraint diagnostics, solver metadata, and residuals.
+
+The stable callable interfaces are:
+
+```python
+solve_problem1(model, task, options) -> TrajectoryResult
+analyze_suf(model, trajectory, task, options) -> SufResult
+solve_problem3(model, task, options) -> RobustTrajectoryResult
+validate_result(model, task, result) -> ResidualReport
+```
+
+## Data and solver flow
+
+1. Load the full six-axis B2 + Z1 model (`nq=25`, `nv=24`, `nj=18`).
+2. Validate task dimensions and generate contact/friction matrices.
+3. Build an Ipopt reference NLP with CasADi Opti; Fatrop is a later
+   performance backend, not the correctness oracle.
+4. Save raw arrays to NPZ and metadata/configuration to JSON.
+5. Recompute residuals independently from saved arrays.
+6. Generate plots only from saved artifacts.
+
+## Coordinate and sign conventions
+
+- Spatial Jacobians use `LOCAL_WORLD_ALIGNED`; the first three rows are linear
+  velocity in the inertial frame.
+- The first six tangent coordinates are the unactuated floating base and the
+  remaining coordinates are actuated joints.
+- Positive foot forces act from the environment on the robot.
+- RNEA is checked against `M(q)a + h(q,v) - J_s(q)^T lambda`.
+- SUF disturbances are expressed in the end-effector frame specified by the
+  task, with all Jacobians transformed consistently before building the NLP.

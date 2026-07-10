@@ -1,0 +1,42 @@
+# RoLoMa Reproduction Status
+
+Last updated: 2026-07-10
+
+## Overall status
+
+**Investigation documentation in progress. Functional implementation has not
+started.**
+
+| Component | Status | Evidence |
+|---|---|---|
+| AGENTS.md reviewed | VERIFIED | Root instructions read in full |
+| Repository structure and entrypoint | VERIFIED | `main.py`, `optimization/`, `dynamics/`, `utils/`, robot assets inspected |
+| Paper Sections 3.1–3.6 and experiments | VERIFIED | Local 19-page PDF read; Eqs. (1)–(22) extracted and checked visually |
+| B2 model loading | VERIFIED | `nq=19`, `nv=18`, `nj=12` |
+| B2+Z1 four-axis loading | VERIFIED | `nq=23`, `nv=22`, `nj=16`, mass 77.2683 kg |
+| B2+Z1 six-axis loading | VERIFIED | `nq=25`, `nv=24`, `nj=18`, expected foot/gripper frames |
+| Existing solver entry | PARTIALLY VERIFIED | Fatrop and Ipopt calls execute but inspected problems did not report success |
+| Clean environment resolution | PARTIALLY VERIFIED | networked conda dry-run solved; no environment created |
+| Clean environment install | NOT VERIFIED | prohibited during investigation |
+| Baseline convergence | NOT VERIFIED | default probes failed; static stand nearly feasible but hit iteration limit |
+| NLP Problem 1 | NOT VERIFIED / NOT IMPLEMENTED | existing MPC is not paper-equivalent |
+| NLP Problem 2 / SUF | NOT VERIFIED / NOT IMPLEMENTED | no `rho/K_lambda/K_tau` symbols found |
+| NLP Problem 3 | NOT VERIFIED / NOT IMPLEMENTED | no combined robust optimizer found |
+| Contact switching reproduction | NOT VERIFIED | periodic gait flags exist, paper constraints do not |
+| Disturbance simulation | NOT VERIFIED / NOT IMPLEMENTED | no physics simulator backend |
+| Paper numerical reproduction | NOT VERIFIED | no original assets or saved results |
+
+## Current blockers
+
+1. Phase 0 must establish an actual clean installation and at least one
+   successful baseline smoke solve.
+2. The Ferrolho et al. 2020 SUF derivation is not stored locally and must be
+   consulted before accepting Phase 3.
+3. Exact ANYmal+Kinova tasks and trajectories are unavailable.
+4. MuJoCo dependency approval is deferred until Phase 6.
+
+## Next entry condition
+
+Complete and review the investigation documentation, then begin Phase 0 only.
+No RoLoMa compatibility claim is allowed until the corresponding row in
+`PAPER_TRACEABILITY.md` names implementation and passing test symbols.
