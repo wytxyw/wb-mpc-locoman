@@ -26,8 +26,10 @@
 | Ipopt | 3.14.17 | solver loaded |
 | libfatrop | 0.0.4 | solver loaded |
 
-The environment was pre-existing. Its creation from this repository is **NOT
-VERIFIED**.
+The original environment was pre-existing. Phase 0 subsequently created
+`/tmp/wb-mpc-phase0-clean` from `environment.lock.yml`, imported all required
+libraries, and ran the full Phase 0 tests successfully. Clean installation is
+therefore **VERIFIED** for Ubuntu 22.04 linux-64 on 2026-07-10.
 
 ## Installation findings
 
@@ -55,6 +57,12 @@ SciPy, Ipopt and libfatrop are runtime requirements used by the source but are
 currently transitive or unpinned. Phase 0 will produce a reviewed explicit
 lock without upgrading dependencies silently.
 
+The first clean install from a conda-forge-only exact lock failed because the
+observed working environment uses `conda-forge::matplotlib` together with
+`defaults::matplotlib-base`. The lock therefore names `defaults` and the
+channel-qualified matplotlib-base package explicitly rather than relying on
+the user's implicit conda configuration.
+
 ## Baseline probes
 
 Default four-axis, 14-node RNEA problem:
@@ -67,6 +75,13 @@ Default four-axis, 14-node RNEA problem:
 Static-stand Ipopt probe reached `1.267e-5` constraint violation at the
 100-iteration limit but still returned failure. These probes establish that
 the entry and solver plugins run; they do not establish convergence.
+
+Phase 0 added a transparent static smoke configuration that changes only
+Ipopt's iteration limit to 500 and tolerance to `1e-6`. In the clean
+environment it returned `Solve_Succeeded` after 121 iterations with objective
+`1034.2007642` and aggregate constraint violation `2.132e-13`. The default
+moving-target configurations remain **NOT VERIFIED** because their original
+settings still fail.
 
 ## Reproducibility requirements
 

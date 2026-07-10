@@ -11,7 +11,9 @@ codegen/sqp
 # Other
 __pycache__
 .vscode
-plots# RoLoMa reproduction outputs
+plots
+
+# RoLoMa reproduction outputs
 results/
 __pycache__/
 *.pyc

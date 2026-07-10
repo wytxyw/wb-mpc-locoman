@@ -1,0 +1,16 @@
+name: wb-mpc
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.12.13
+  - pinocchio=3.3.0
+  - casadi=3.6.7
+  - numpy=2.5.1
+  - scipy=1.18.0
+  - meshcat-python=0.3.2
+  - matplotlib=3.11.0
+  - defaults::matplotlib-base=3.11.0
+  - osqp=0.6.7.post3
+  - ipopt=3.14.17
+  - libfatrop=0.0.4

@@ -80,3 +80,15 @@
 - **Decision:** Phase 7 maximizes the minimum `rho` over time using a
   two-stage lexicographic solve, separate from reference Problem 3.
 - **Status:** PLANNED.
+
+## D-011 — Phase 0 conda channel lock
+
+- **Decision:** reproduce the observed environment with explicit `conda-forge`
+  and `defaults` channels and a channel-qualified `defaults::matplotlib-base`.
+- **Reason:** a conda-forge-only exact lock was unsatisfiable on 2026-07-10;
+  the existing working environment already contains this mixed-channel build.
+- **Compatibility impact:** no package is added or upgraded relative to the
+  inspected environment; the previously implicit channel is made explicit.
+- **Rollback:** remove `environment.lock.yml` and continue using the original,
+  less reproducible `environment.yaml`.
+- **Status:** ACCEPTED FOR PHASE 0.

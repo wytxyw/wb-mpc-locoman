@@ -14,7 +14,7 @@ Official code for the paper: **Whole-Body Inverse Dynamics MPC for Legged Loco-M
 Create conda environment:
 
 ```bash
-conda create -f environment.yaml
+conda env create -f environment.yaml
 conda activate wb-mpc
 ```
 

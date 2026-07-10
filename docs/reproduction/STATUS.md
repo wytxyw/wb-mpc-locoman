@@ -4,8 +4,8 @@ Last updated: 2026-07-10
 
 ## Overall status
 
-**Investigation documentation in progress. Functional implementation has not
-started.**
+**Phase 0 VERIFIED. Phase 1 has not started. No RoLoMa NLP has been
+implemented.**
 
 | Component | Status | Evidence |
 |---|---|---|
@@ -17,8 +17,9 @@ started.**
 | B2+Z1 six-axis loading | VERIFIED | `nq=25`, `nv=24`, `nj=18`, expected foot/gripper frames |
 | Existing solver entry | PARTIALLY VERIFIED | Fatrop and Ipopt calls execute but inspected problems did not report success |
 | Clean environment resolution | PARTIALLY VERIFIED | networked conda dry-run solved; no environment created |
-| Clean environment install | NOT VERIFIED | prohibited during investigation |
-| Baseline convergence | NOT VERIFIED | default probes failed; static stand nearly feasible but hit iteration limit |
+| Clean environment install | VERIFIED | `/tmp/wb-mpc-phase0-clean` created from `environment.lock.yml`; clean tests passed |
+| Baseline smoke convergence | VERIFIED | static Ipopt: `Solve_Succeeded`, 121 iterations, violation `2.132e-13` |
+| Original default convergence | NOT VERIFIED | Fatrop and Ipopt default moving-target probes failed |
 | NLP Problem 1 | NOT VERIFIED / NOT IMPLEMENTED | existing MPC is not paper-equivalent |
 | NLP Problem 2 / SUF | NOT VERIFIED / NOT IMPLEMENTED | no `rho/K_lambda/K_tau` symbols found |
 | NLP Problem 3 | NOT VERIFIED / NOT IMPLEMENTED | no combined robust optimizer found |
@@ -28,15 +29,15 @@ started.**
 
 ## Current blockers
 
-1. Phase 0 must establish an actual clean installation and at least one
-   successful baseline smoke solve.
-2. The Ferrolho et al. 2020 SUF derivation is not stored locally and must be
+1. The Ferrolho et al. 2020 SUF derivation is not stored locally and must be
    consulted before accepting Phase 3.
-3. Exact ANYmal+Kinova tasks and trajectories are unavailable.
-4. MuJoCo dependency approval is deferred until Phase 6.
+2. Exact ANYmal+Kinova tasks and trajectories are unavailable.
+3. MuJoCo dependency approval is deferred until Phase 6.
+4. Baseline constraint categories cannot be separated with the current OCP;
+   Phase 0 reports unavailable categories as NOT VERIFIED.
 
 ## Next entry condition
 
-Complete and review the investigation documentation, then begin Phase 0 only.
-No RoLoMa compatibility claim is allowed until the corresponding row in
+Begin Phase 1 model/dynamics/contact validation. No RoLoMa compatibility claim
+is allowed until the corresponding row in
 `PAPER_TRACEABILITY.md` names implementation and passing test symbols.
