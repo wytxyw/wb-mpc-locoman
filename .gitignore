@@ -11,4 +11,11 @@ codegen/sqp
 # Other
 __pycache__
 .vscode
-plots
+plots# RoLoMa reproduction outputs
+results/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+.pytest_cache/
+.mypy_cache/
+solver_logs/
