@@ -4,7 +4,7 @@ Last updated: 2026-07-10
 
 ## Overall status
 
-**Phase 0 VERIFIED. Phase 1 has not started. No RoLoMa NLP has been
+**Phases 0 and 1 VERIFIED. Phase 2 has not started. No RoLoMa NLP has been
 implemented.**
 
 | Component | Status | Evidence |
@@ -20,6 +20,9 @@ implemented.**
 | Clean environment install | VERIFIED | `/tmp/wb-mpc-phase0-clean` created from `environment.lock.yml`; clean tests passed |
 | Baseline smoke convergence | VERIFIED | static Ipopt: `Solve_Succeeded`, 121 iterations, violation `2.132e-13` |
 | Original default convergence | NOT VERIFIED | Fatrop and Ipopt default moving-target probes failed |
+| Six-axis B2+Z1 model contract | VERIFIED | `nq=25,nv=24,nj=18`, expected frames, 14-test suite passes |
+| Manifold/RNEA/Jacobian units | VERIFIED | max inspected errors `1.096e-16`, `4.263e-14`, `5.154e-11` |
+| Four-sided friction pyramid | VERIFIED at unit level | inside/boundary/outside/negative-normal and stacked tests pass |
 | NLP Problem 1 | NOT VERIFIED / NOT IMPLEMENTED | existing MPC is not paper-equivalent |
 | NLP Problem 2 / SUF | NOT VERIFIED / NOT IMPLEMENTED | no `rho/K_lambda/K_tau` symbols found |
 | NLP Problem 3 | NOT VERIFIED / NOT IMPLEMENTED | no combined robust optimizer found |
@@ -38,6 +41,6 @@ implemented.**
 
 ## Next entry condition
 
-Begin Phase 1 model/dynamics/contact validation. No RoLoMa compatibility claim
+Begin Phase 2 NLP Problem 1. No RoLoMa compatibility claim
 is allowed until the corresponding row in
 `PAPER_TRACEABILITY.md` names implementation and passing test symbols.

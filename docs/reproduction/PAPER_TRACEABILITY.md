@@ -10,8 +10,8 @@ implementation symbol and a passing test symbol.
 
 | Paper | Mathematical meaning | Existing baseline evidence | Planned implementation | Planned test | Status / deviation |
 |---|---|---|---|---|---|
-| Sec. 3.1, Eq. (1) | Floating-base configuration and generalized velocity | `utils.robot.Robot`; free-flyer Pinocchio model | `roloma.model.RoLoMaModel` | `test_six_axis_dimensions`, `test_manifold_round_trip` | PARTIALLY VERIFIED; quaternion (`nq=25,nv=24`) replaces MRP (`nq=nv=24`) |
-| Eq. (2) | `M a+h=S^T tau+Js^T lambda+Je^T f` | `DynamicsWholeBodyTorque.rnea_dynamics` | centralized RNEA/Jacobian adapter | `test_rnea_matrix_identity`, `test_force_sign` | PARTIALLY VERIFIED; existing function executed but lacks regression test |
+| Sec. 3.1, Eq. (1) | Floating-base configuration and generalized velocity | `utils.robot.Robot`; free-flyer Pinocchio model | `roloma.model.RoLoMaModel` | `test_six_axis_dimensions_and_frames`, `test_manifold_round_trip` | VERIFIED with documented quaternion deviation (`nq=25,nv=24`) from MRP (`nq=nv=24`) |
+| Eq. (2) | `M a+h=S^T tau+Js^T lambda+Je^T f` | `DynamicsWholeBodyTorque.rnea_dynamics` | `RoLoMaModel.inverse_dynamics`, support/end-effector Jacobians | `test_rnea_matches_matrix_identity_and_force_sign`, `test_end_effector_disturbance_sign` | VERIFIED at unit level; max inspected residual `4.263e-14` |
 | Sec. 3.2, Eq. (3) | Direct-transcription feasibility problem | Existing OCP is tracking MPC | `solve_problem1` | `test_problem1_static` | NOT VERIFIED / NOT IMPLEMENTED |
 | Eq. (4) | Problem 1 decision-variable sequence | RNEA OCP has tangent and adaptive input variables | `Problem1Transcription` | `test_problem1_variable_shapes` | NOT VERIFIED; explicit auxiliary acceleration will be documented |
 | Sec. 3.3.1, Eq. (5) | Configuration bounds | Existing joint-only bounds | shared bound constraints | `test_joint_bounds_all_knots` | PARTIALLY VERIFIED; no paper-compatible full trajectory |
@@ -20,9 +20,9 @@ implementation symbol and a passing test symbol.
 | Sec. 3.3.2 | Initial/final zero velocity | Existing MPC tracks nonzero velocity and does not impose final zero | task boundary constraints | `test_zero_boundary_velocity` | NOT VERIFIED / NOT IMPLEMENTED |
 | Sec. 3.3.3, Eq. (8) | Hard hand/foot forward-kinematics poses | Existing arm velocity and foot zero-velocity constraints | task-pose and stance-target constraints | `test_stance_position`, `test_hand_pose` | NOT VERIFIED / REQUIRED GAP |
 | Sec. 3.3.4 | Zero contact force in swing | Multiplicative constraint in `OCP.setup_constraints` | explicit schedule-indexed equality | `test_swing_force_zero` | PARTIALLY VERIFIED; indexing tests absent |
-| Sec. 3.3.5, Eq. (9) | First tangential friction-pyramid bound | Existing quadratic cone | four-sided inner pyramid generator | `test_friction_pyramid_points` | NOT VERIFIED / DIFFERENT BASELINE MODEL |
-| Eq. (10) | Second tangential friction-pyramid bound | Existing quadratic cone | four-sided inner pyramid generator | `test_friction_pyramid_points` | NOT VERIFIED / DIFFERENT BASELINE MODEL |
-| Eq. (11) | Positive normal contact force | Existing nonnegative normal force | closed `f_n >= 0` constraint | `test_normal_force_bound` | APPROXIMATION: strict inequality closed numerically |
+| Sec. 3.3.5, Eq. (9) | First tangential friction-pyramid bound | Existing quadratic cone | `roloma.constraints.friction_pyramid` | `test_inside_boundary_and_outside_points` | VERIFIED generator; not yet applied to a trajectory NLP |
+| Eq. (10) | Second tangential friction-pyramid bound | Existing quadratic cone | `roloma.constraints.friction_pyramid` | `test_inside_boundary_and_outside_points` | VERIFIED generator; not yet applied to a trajectory NLP |
+| Eq. (11) | Positive normal contact force | Existing nonnegative normal force | fifth row of `friction_pyramid` | `test_inside_boundary_and_outside_points` | VERIFIED APPROXIMATION: strict inequality closed numerically |
 | Sec. 3.3.6, Eq. (12) | Inverse-dynamics torque | RNEA available | Problem 1 RNEA constraint | `test_problem1_rnea_residual` | PARTIALLY VERIFIED |
 | Eq. (13) | Semi-implicit dynamics defects | Existing code propagates configuration with `v_k` | manifold `integrate(q_k,h v_{k+1})` and torque defect | `test_semi_implicit_defects` | NOT VERIFIED / REQUIRED GAP |
 | Sec. 3.4.1 | NLP Problem 1 | No paper-equivalent builder | `roloma.problem1.solve_problem1` | Problem 1 test suite | NOT VERIFIED / NOT IMPLEMENTED |
