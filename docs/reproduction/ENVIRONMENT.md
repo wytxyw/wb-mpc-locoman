@@ -94,3 +94,11 @@ inspection.
 MuJoCo is not installed or added in this documentation change. Phase 6 may pin
 `mujoco==3.10.0` only after a separate dependency approval recording reason,
 Apache-2.0 license, compatibility impact, and rollback.
+
+## Phase 2 solver environment (2026-07-13)
+
+Problem 1 was implemented and verified in the existing `wb-mpc` environment:
+Python 3.12.13, Pinocchio 3.3.0, CasADi 3.6.7, SciPy 1.18.0, and Ipopt 3.14.17.
+No dependency was added, removed, or upgraded. Ipopt used its limited-memory
+BFGS Hessian approximation for the accepted runs; the exact-Hessian failure is
+recorded in the Phase 2 report.

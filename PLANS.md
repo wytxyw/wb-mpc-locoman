@@ -1,5 +1,12 @@
 # RoLoMa Reproduction Execution Plan
 
+Execution update (2026-07-13): Phases 0, 1, and 2 are **VERIFIED**. Phase 2
+implements full-stance NLP Problem 1; see `docs/reproduction/STATUS.md` and
+`docs/reproduction/reports/phase_02.md` for executed commands, solver logs,
+residuals, deviations, and the Phase 3 entry condition. The repository
+assessment below records the state at plan approval and is retained as
+historical baseline evidence.
+
 ## 1. Objective and sources of truth
 
 Preserve the wb-mpc-locoman baseline and reproduce Ferrolho et al. (2023)

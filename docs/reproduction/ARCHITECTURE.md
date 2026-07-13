@@ -59,7 +59,8 @@ roloma/problem1.py -- robustness/suf_problem2.py
 
 `TaskSpec` contains the equal time grid, initial state, contact activity,
 stance targets, end-effector pose constraints, friction coefficients, model
-bounds, and seed.
+bounds, optional fixed-base task flag, and seed. Phase 2 JSON files are loaded
+by `tasks.problem1.load_problem1_config` and do not alter baseline settings.
 
 `TrajectoryResult` contains:
 
@@ -69,6 +70,10 @@ bounds, and seed.
 - `lambda: [N,4,3]`;
 - `contact_active: [N,4]` and `foot_targets: [N,4,3]`;
 - solver metadata and a classified `ResidualReport`.
+
+The Python field for paper `lambda` is `contact_forces` (with a `lambda_`
+property because `lambda` is a Python keyword); NPZ artifacts use the exact key
+`lambda`.
 
 `SufResult` contains:
 
@@ -95,6 +100,12 @@ validate_result(model, task, result) -> ResidualReport
 4. Save raw arrays to NPZ and metadata/configuration to JSON.
 5. Recompute residuals independently from saved arrays.
 6. Generate plots only from saved artifacts.
+
+Phase 2 uses `roloma.transcription.Problem1Transcription`: direct configuration
+variables plus an explicit auxiliary acceleration, semi-implicit manifold
+integration, full-horizon inverse dynamics/bounds/friction, and hard pose
+constraints. `roloma.transcription.validate_result` recomputes every reported
+residual from output arrays rather than trusting the Opti constraint vector.
 
 ## Coordinate and sign conventions
 

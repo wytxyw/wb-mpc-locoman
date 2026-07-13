@@ -120,6 +120,7 @@ class RoLoMaModel:
         acceleration = ca.SX.sym("acceleration", self.nv)
         foot_forces = ca.SX.sym("foot_forces", self.foot_force_dim)
         disturbance = ca.SX.sym("disturbance", 3)
+        target_rotation = ca.SX.sym("target_rotation", 3, 3)
 
         q_integrated = cpin.integrate(self._casadi_model, q, tangent)
         q_difference = cpin.difference(
@@ -196,6 +197,11 @@ class RoLoMaModel:
             "roloma_end_effector_rotation",
             [q],
             [ee_placement.rotation],
+        )
+        self.end_effector_orientation_error = ca.Function(
+            "roloma_end_effector_orientation_error",
+            [q, target_rotation],
+            [cpin.log3(target_rotation.T @ ee_placement.rotation)],
         )
 
         baseline_rnea = self._baseline_dynamics.rnea_dynamics()

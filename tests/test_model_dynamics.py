@@ -132,6 +132,21 @@ class RoLoMaModelTest(unittest.TestCase):
             1e-8,
         )
 
+    def test_end_effector_orientation_error(self):
+        adapter = self.adapter
+        rotation = np.asarray(adapter.end_effector_rotation(adapter.q0))
+        zero_error = np.asarray(
+            adapter.end_effector_orientation_error(adapter.q0, rotation)
+        ).reshape(-1)
+        self.assertLessEqual(np.max(np.abs(zero_error)), 1e-12)
+
+        angle = 0.1
+        target = rotation @ pin.exp3(np.array([0.0, 0.0, angle]))
+        error = np.asarray(
+            adapter.end_effector_orientation_error(adapter.q0, target)
+        ).reshape(-1)
+        self.assertAlmostEqual(np.linalg.norm(error), angle, places=10)
+
 
 if __name__ == "__main__":
     unittest.main()

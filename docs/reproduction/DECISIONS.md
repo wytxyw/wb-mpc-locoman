@@ -92,3 +92,34 @@
 - **Rollback:** remove `environment.lock.yml` and continue using the original,
   less reproducible `environment.yaml`.
 - **Status:** ACCEPTED FOR PHASE 0.
+
+## D-012 — Problem 1 acceleration variable and objective scaling
+
+- **Decision:** introduce `a[k]` as an explicit auxiliary decision variable,
+  constrain `v[k+1]=v[k]+h*a[k]`, and enforce RNEA with that same value. Minimize
+  `sum h*(||tau/tau_limit||^2 + ||lambda/(m*g/4)||^2)`.
+- **Reason:** the auxiliary variable is algebraically equivalent to the paper's
+  implicit `(v[k+1]-v[k])/h` in Eqs. (12)–(13) and retains sparse local
+  dynamics. Figure 2 permits minimizing actuator torques and contact forces but
+  does not prescribe relative physical-unit weights; the stated normalization
+  makes the two terms dimensionless and is fixed for all Problem 1 runs.
+- **Deviation:** objective scaling is an implementation choice, not a numerical
+  value reported by the paper.
+- **Status:** ACCEPTED FOR PHASE 2.
+
+## D-013 — Phase 2 task constraints and solver Hessian
+
+- **Decision:** the one-segment static fixture eliminates foot/hand pose rows
+  that are already implied by fixed `q[0]`, `v[0]=v[1]=0`, and Eq. (13). The
+  four-second B2+Z1 task explicitly fixes the base pose and prescribes the hand
+  pose at every knot; it is labelled **APPROXIMATION** rather than an original
+  paper task.
+- **Reason:** duplicate pose rows make the one-segment NLP structurally
+  overconstrained. Fixing the base makes the declared benchmark genuinely
+  quasi-static while remaining an ordinary hard task constraint; it does not
+  alter the dynamics, force, friction, bounds, or objective formulation.
+- **Solver choice:** use Ipopt limited-memory BFGS. Exact second derivatives of
+  Pinocchio's SO(3) logarithm produced a recorded `Invalid_Number_Detected` at
+  iteration 96; the paper also reports limited-memory BFGS in Sec. 3.6.
+- **Status:** ACCEPTED FOR PHASE 2; the failed exact-Hessian artifact is retained
+  under ignored `results/phase_02/quasistatic_4s/`.

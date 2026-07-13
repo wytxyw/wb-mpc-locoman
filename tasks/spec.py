@@ -93,6 +93,7 @@ class TaskSpec:
     end_effector_targets: tuple[EndEffectorPoseTarget, ...] = field(
         default_factory=tuple
     )
+    fixed_base: bool = False
     seed: int = 0
 
     def __post_init__(self):
@@ -104,6 +105,8 @@ class TaskSpec:
             raise ValueError("segments must be positive")
         if self.contacts.segments != self.segments:
             raise ValueError("contact schedule length must equal segments")
+        if not isinstance(self.fixed_base, bool):
+            raise ValueError("fixed_base must be boolean")
         q_initial = _readonly_array(self.q_initial, dtype=float).reshape(-1)
         if not np.all(np.isfinite(q_initial)):
             raise ValueError("q_initial must be finite")

@@ -60,6 +60,18 @@ affected comparison.
 - crawl plus manipulation / bucket-inspired task, labelled APPROXIMATION;
 - torque/friction reduction analysis for SUF monotonicity.
 
+Phase 2 has two versioned configurations:
+
+- `tasks/configs/problem1_static.json`: one-segment static equilibrium;
+- `tasks/configs/problem1_quasistatic_4s.json`: eight equal 0.5 s segments,
+  fixed base, full stance, and a smooth knotwise B2+Z1 hand path. This task is
+  **APPROXIMATION**, not an original ANYmal+Kinova trajectory.
+
+Problem 1 minimizes the dimensionless time integral of squared torque fractions
+and contact-force fractions defined in D-012. Accepted artifacts are generated
+only by `python -m experiments.problem1` and are independently revalidated from
+the saved arrays.
+
 Paper force ranges and timings are contextual references, not B2+Z1
 acceptance targets.
 

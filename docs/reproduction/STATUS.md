@@ -1,11 +1,11 @@
 # RoLoMa Reproduction Status
 
-Last updated: 2026-07-10
+Last updated: 2026-07-13
 
 ## Overall status
 
-**Phases 0 and 1 VERIFIED. Phase 2 has not started. No RoLoMa NLP has been
-implemented.**
+**Phases 0, 1, and 2 VERIFIED. RoLoMa NLP Problem 1 is implemented for
+full-stance tasks. Problems 2 and 3 have not started.**
 
 | Component | Status | Evidence |
 |---|---|---|
@@ -20,10 +20,10 @@ implemented.**
 | Clean environment install | VERIFIED | `/tmp/wb-mpc-phase0-clean` created from `environment.lock.yml`; clean tests passed |
 | Baseline smoke convergence | VERIFIED | static Ipopt: `Solve_Succeeded`, 121 iterations, violation `2.132e-13` |
 | Original default convergence | NOT VERIFIED | Fatrop and Ipopt default moving-target probes failed |
-| Six-axis B2+Z1 model contract | VERIFIED | `nq=25,nv=24,nj=18`, expected frames, 14-test suite passes |
+| Six-axis B2+Z1 model contract | VERIFIED | `nq=25,nv=24,nj=18`, expected frames, current 21-test suite passes |
 | Manifold/RNEA/Jacobian units | VERIFIED | max inspected errors `1.096e-16`, `4.263e-14`, `5.154e-11` |
 | Four-sided friction pyramid | VERIFIED at unit level | inside/boundary/outside/negative-normal and stacked tests pass |
-| NLP Problem 1 | NOT VERIFIED / NOT IMPLEMENTED | existing MPC is not paper-equivalent |
+| NLP Problem 1 | VERIFIED for Phase 2 full stance | Ipopt static and 4 s solves succeeded; independent maxima `2.842e-14` and `1.421e-13`; 21-test suite passes |
 | NLP Problem 2 / SUF | NOT VERIFIED / NOT IMPLEMENTED | no `rho/K_lambda/K_tau` symbols found |
 | NLP Problem 3 | NOT VERIFIED / NOT IMPLEMENTED | no combined robust optimizer found |
 | Contact switching reproduction | NOT VERIFIED | periodic gait flags exist, paper constraints do not |
@@ -39,8 +39,13 @@ implemented.**
 4. Baseline constraint categories cannot be separated with the current OCP;
    Phase 0 reports unavailable categories as NOT VERIFIED.
 
+Phase 2 has no active blocker. The four-second task is a B2+Z1
+**APPROXIMATION** with fixed base and prescribed hand poses; it does not verify
+the paper's ANYmal+Kinova trajectory, forces, or timing.
+
 ## Next entry condition
 
-Begin Phase 2 NLP Problem 1. No RoLoMa compatibility claim
-is allowed until the corresponding row in
-`PAPER_TRACEABILITY.md` names implementation and passing test symbols.
+Before accepting Phase 3, obtain and check the Ferrolho et al. (2020) SUF
+derivation referenced by paper Eqs. (16)–(19). Phase 3 (repository phase,
+paper NLP Problem 2) must consume saved Problem 1 artifacts without changing
+their trajectories.

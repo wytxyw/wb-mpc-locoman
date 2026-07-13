@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "name": "phase_02_static_balance",
+  "description": "Static full-stance Problem 1 sanity case.",
+  "reference_configuration": "standing_with_arm_up",
+  "duration": 0.2,
+  "segments": 1,
+  "friction_coefficients": [0.7, 0.7, 0.7, 0.7],
+  "base_velocity_limit": [2.0, 2.0, 2.0, 4.0, 4.0, 4.0],
+  "end_effector_targets": [
+    {
+      "knot": 1,
+      "position": [0.47183195473594974, 0.0, 0.9134907049681538],
+      "rotation": [
+        [0.9210609940028851, 0.0, 0.3894183423086505],
+        [0.0, 1.0, 0.0],
+        [-0.3894183423086505, 0.0, 0.9210609940028851]
+      ]
+    }
+  ],
+  "solver": {
+    "name": "ipopt",
+    "max_iterations": 1000,
+    "tolerance": 1e-8,
+    "acceptable_tolerance": 1e-6,
+    "print_level": 0,
+    "expand": true
+  },
+  "seed": 0
+}
