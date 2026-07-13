@@ -102,3 +102,16 @@ Python 3.12.13, Pinocchio 3.3.0, CasADi 3.6.7, SciPy 1.18.0, and Ipopt 3.14.17.
 No dependency was added, removed, or upgraded. Ipopt used its limited-memory
 BFGS Hessian approximation for the accepted runs; the exact-Hessian failure is
 recorded in the Phase 2 report.
+
+## Phase 3 solver environment (2026-07-13)
+
+Fixed-trajectory Problem 2 used the same Python 3.12.13, Pinocchio 3.3.0,
+CasADi 3.6.7, SciPy 1.18.0, Matplotlib 3.10.8, and Ipopt 3.14.17 environment.
+The formal runs used the x86_64 host's AMD Ryzen 9 7940H (16 logical CPUs);
+the solver was CPU-only. No GPU was used, and NVIDIA-SMI could not communicate
+with an NVIDIA driver.
+No dependency was added, removed, or upgraded. Ipopt used exact derivatives for
+the linear/quadratic fixed-matrix transcription. `bound_relax_factor=0` is a
+required recorded option so the independently checked original-norm cone
+residuals are not hidden by Ipopt's default bound relaxation. SciPy HiGHS was
+used only by the direction-sampling test oracle, not by the formal SUF solver.

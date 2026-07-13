@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "name": "phase_03_quasistatic_4s_fixed_trajectory_suf",
+  "description": "Formal Problem 2 SUF time curve for the accepted Phase 2 four-second fixed trajectory.",
+  "input_trajectory_dir": "results/phase_02_revision/reach_4s",
+  "capability": {
+    "friction_coefficient_scale": 1.0,
+    "torque_limit_scale": 1.0
+  },
+  "acceptance_thresholds": {
+    "equality": 1e-6,
+    "inequality": 1e-6,
+    "rho_nonnegative": 1e-9
+  },
+  "solver": {
+    "name": "ipopt",
+    "solve_mode": "monolithic",
+    "max_iterations": 1000,
+    "tolerance": 1e-9,
+    "acceptable_tolerance": 1e-7,
+    "print_level": 0,
+    "expand": true
+  },
+  "seed": 0
+}

@@ -125,3 +125,31 @@
   iteration 96; the paper also reports limited-memory BFGS in Sec. 3.6.
 - **Status:** ACCEPTED FOR PHASE 2; the failed exact-Hessian artifact is retained
   under ignored `results/phase_02/quasistatic_4s/`.
+
+## D-014 — Problem 2 scaled response matrices and control-knot convention
+
+- **Decision:** implement the variables called `K_lambda` and `K_tau` in the
+  2023 paper as the scaled response matrices introduced with overbars in
+  Ferrolho et al. (2020): `K_lambda = rho L_lambda` and
+  `K_tau = rho L_tau`, where `L_*` are the unscaled affine gains. Thus, for a
+  boundary disturbance `f = rho chi`, `delta_lambda = K_lambda chi` and
+  `delta_tau = K_tau chi`, with `||chi||_2 <= 1`. When `rho > 0`, the unscaled
+  gains can be recovered by division by `rho`; when `rho = 0`, that division
+  is intentionally undefined and is not reported.
+- **Reason:** this is the substitution between Eqs. (25) and (26) of the 2020
+  derivation and is required to remove bilinear products. It explains the
+  otherwise dimensionally ambiguous 2023 Eqs. (16)–(19). Nominal `lambda` and
+  `tau` remain fixed Phase 2 data and are never replaced by these adjustment
+  matrices.
+- **Control-knot convention:** Phase 2 stores `N+1` state knots but only `N`
+  inverse-dynamics/contact-force control knots. Problem 2 therefore reports
+  `N` SUF values at `trajectory.time[:-1]`, exactly where nominal `tau` and
+  `lambda` exist; it does not invent a terminal control or modify the fixed
+  trajectory.
+- **Numerical transcription:** for fixed nominal Phase 2 data, each cone margin
+  `m=b-a^T x` is constant and is rejected before solving if negative. The exact
+  second-order-cone inequality `||u||_2 <= m` is then supplied to Ipopt as the
+  differentiable equivalent `u^T u <= m^2`. Direction sampling is confined to
+  tests and is labelled an approximate oracle, never the formal SUF
+  implementation.
+- **Status:** ACCEPTED FOR PHASE 3.

@@ -75,6 +75,21 @@ Accepted artifacts are generated only by `python -m experiments.problem1` and
 are independently revalidated from the saved arrays. They are hash-checked and
 replayed with `python -m experiments.problem1_replay --output-dir <result>`.
 
+Phase 3 has matching fixed-input configurations:
+
+- `tasks/configs/problem2_static.json` consumes
+  `results/phase_02_revision/static`;
+- `tasks/configs/problem2_quasistatic_4s.json` consumes
+  `results/phase_02_revision/reach_4s`.
+
+They use unmodified Phase 2 friction/torque capability scales (`1.0`) and
+monolithic Ipopt Problem 2. Accepted results are under `results/phase_03/` and
+include input NPZ hashes before/after analysis, original-norm SUF residuals,
+active constraint rows, and a curve generated from the saved raw result.
+Capability scale changes are allowed only for explicitly labelled controlled
+sanity experiments; they do not change the trajectory. Finite-direction LPs
+are **APPROXIMATION** test oracles and are never saved or named as formal SUF.
+
 Baseline artifacts remain under `results/phase_00/`; Problem 1 artifacts use
 `results/phase_02*/`. A result manifest also distinguishes methods as
 `wb_mpc_original_baseline` versus `roloma_nlp_problem_1`.

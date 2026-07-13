@@ -114,6 +114,15 @@ residual from output arrays rather than trusting the Opti constraint vector.
 Objective weights and acceptance thresholds are immutable `Problem1Options`
 members populated from each schema-v2 task JSON and copied into the manifest.
 
+Phase 3 uses `robustness.suf_problem2.analyze_suf`. It consumes a hash-checked
+Phase 2 artifact and treats `q/v/a/tau/lambda/contact_active/time` as immutable
+data. At each of the `N` control knots it optimizes only `rho` and the scaled
+`K_lambda[12,3]`, reconstructs `K_tau[18,3]`, and independently checks the
+original-norm robust counterparts. `tasks.problem2` loads capability/solver
+settings without rewriting the Phase 2 config. `experiments.problem2` hashes
+the input before and after analysis and generates `suf_curve.png` only from the
+saved Problem 2 NPZ.
+
 ## Coordinate and sign conventions
 
 - Spatial Jacobians use `LOCAL_WORLD_ALIGNED`; the first three rows are linear
@@ -122,5 +131,10 @@ members populated from each schema-v2 task JSON and copied into the manifest.
   remaining coordinates are actuated joints.
 - Positive foot forces act from the environment on the robot.
 - RNEA is checked against `M(q)a + h(q,v) - J_s(q)^T lambda`.
-- SUF disturbances are expressed in the end-effector frame specified by the
-  task, with all Jacobians transformed consistently before building the NLP.
+- Phase 3 SUF disturbances are expressed in the inertial frame because the
+  translational hand and support Jacobians are both `LOCAL_WORLD_ALIGNED`. A
+  rotated orthonormal disturbance coordinate basis produces the same `rho`, as
+  verified by the response-rotation test.
+- `K_lambda` and `K_tau` are the scaled boundary response matrices from the
+  2020 derivation: for `f=rho*chi`, the adjustments are `K_* chi`. They are not
+  nominal forces and are not unscaled feedback gains; see D-014.

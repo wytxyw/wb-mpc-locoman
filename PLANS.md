@@ -1,9 +1,10 @@
 # RoLoMa Reproduction Execution Plan
 
-Execution update (2026-07-13): Phases 0, 1, and 2 are **VERIFIED**. Phase 2
-implements full-stance NLP Problem 1; see `docs/reproduction/STATUS.md` and
-`docs/reproduction/reports/phase_02.md` for executed commands, solver logs,
-residuals, deviations, and the Phase 3 entry condition. The repository
+Execution update (2026-07-13): Phases 0 through 3 are **VERIFIED**. Phase 3
+implements fixed-trajectory NLP Problem 2 and the SUF time curve; see
+`docs/reproduction/STATUS.md` and `docs/reproduction/reports/phase_03.md` for
+the checked 2020 derivation, commands, solver logs, residuals, sanity tests,
+deviations, and the Phase 4 entry condition. The repository
 assessment below records the state at plan approval and is retained as
 historical baseline evidence.
 
@@ -143,6 +144,13 @@ and the project lead approves continuing. Status vocabulary is `VERIFIED`,
   residuals, artifacts, deviations, Phase 3 entry.
 
 ### Phase 3 — NLP Problem 2 / fixed-trajectory SUF
+
+**Execution status (2026-07-13): VERIFIED.** Static and eight-control-knot
+fixed Phase 2 artifacts returned explicit Ipopt success; original-norm robust
+residuals are at most `2.132e-14`; node/monolithic `rho` differs by at most
+`6.671e-11 N`; controlled friction/torque reductions are monotone; an
+independent 800-direction LP oracle is within `0.228%`. Input trajectory hashes
+are unchanged. See `phase_03.md`; no Problem 3 work was started.
 
 - **Goal:** compute paper SUF for a fixed trajectory without replacing it by
   direction sampling or nominal force margins.
