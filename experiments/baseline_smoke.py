@@ -21,6 +21,7 @@ from typing import Any
 
 import casadi as ca
 import numpy as np
+import pinocchio as pin
 
 from args import DYN_ARGS, SOLVER_ARGS
 from optimization import make_ocp
@@ -84,6 +85,15 @@ def build_baseline_ocp(
     gait = "trot" if scenario == "default" else "stand"
     robot.set_gait_sequence(gait, 0.8)
 
+    # Match main.py's initialization order. OCP.__init__ reads data.mass[0],
+    # which is Pinocchio's -1 sentinel until composite-body terms are computed.
+    pin.computeAllTerms(
+        robot.model,
+        robot.data,
+        robot.q0,
+        np.zeros(robot.model.nv),
+    )
+
     ocp = make_ocp(
         dynamics="whole_body_rnea",
         dyn_args=DYN_ARGS["whole_body_rnea"],
@@ -104,6 +114,36 @@ def build_baseline_ocp(
         ocp.set_tracking_targets(np.zeros(6), np.zeros(3), np.zeros(3))
     ocp.update_params(ocp.x_nom, 0.0)
     return robot, ocp
+
+
+def _iteration_count(stats: dict[str, Any], solver: str) -> int | None:
+    """Return the most informative iteration count exposed by CasADi."""
+    candidates = [stats.get("iter_count")]
+    backend_stats = stats.get(solver)
+    if isinstance(backend_stats, dict):
+        candidates.append(backend_stats.get("iterations_count"))
+    numeric = [int(value) for value in candidates if value is not None]
+    return max(numeric) if numeric else None
+
+
+def _initial_force_target_diagnostics(ocp: Any) -> dict[str, Any]:
+    """Describe the nominal force target and node-zero contact mask."""
+    force_target = np.asarray(ocp.opti.value(ocp.f_des)).reshape(-1)[:12]
+    force_target = force_target.reshape(4, 3)
+    active = np.asarray(ocp.opti.value(ocp.contact_schedule))[:, 0] > 0.5
+    return {
+        "interpretation": (
+            "f_des is the unmasked nominal cost target; swing-force zeroing "
+            "is enforced separately by contact constraints and warm starts."
+        ),
+        "active_contacts": int(np.count_nonzero(active)),
+        "swing_contacts": int(np.count_nonzero(~active)),
+        "active_vertical_force_sum_n": float(
+            np.sum(force_target[active, 2])
+        ),
+        "swing_vertical_force_targets_n": force_target[~active, 2].tolist(),
+        "robot_weight_n": float(ocp.mass * 9.81),
+    }
 
 
 def run_smoke(
@@ -158,11 +198,7 @@ def run_smoke(
     elapsed = time.perf_counter() - started
     success = bool(stats.get("success", False)) and error is None
     return_status = stats.get("return_status", "EXCEPTION" if error else None)
-    iteration_count = stats.get("iter_count")
-    if solver == "fatrop" and isinstance(stats.get("fatrop"), dict):
-        iteration_count = stats["fatrop"].get(
-            "iterations_count", iteration_count
-        )
+    iteration_count = _iteration_count(stats, solver)
 
     commit, dirty = _git_metadata()
     backend_version = (
@@ -206,6 +242,9 @@ def run_smoke(
             "nv": robot.nv,
             "nj": robot.nj,
             "nf": robot.nf,
+            "mass_kg": float(ocp.mass),
+            "initialization": "main_equivalent_computeAllTerms_before_make_ocp",
+            "initial_force_target": _initial_force_target_diagnostics(ocp),
             "foot_frames": [
                 robot.model.frames[index].name for index in robot.foot_frames
             ],
@@ -226,6 +265,164 @@ def run_smoke(
             np.asarray(sol_x).reshape(-1) if sol_x is not None else np.empty(0)
         ),
         "constraints": g_value,
+    }
+    return summary, arrays
+
+
+def run_mpc_sequence(
+    *,
+    solver: str = "fatrop",
+    loops: int = 200,
+    nodes: int = 14,
+    tau_nodes: int = 3,
+    max_iter: int | None = None,
+    tolerance: float | None = None,
+    seed: int = 0,
+) -> tuple[dict[str, Any], dict[str, np.ndarray]]:
+    """Run the moving-target baseline MPC core without viewer or playback."""
+    if loops <= 0:
+        raise ValueError("loops must be positive")
+    np.random.seed(seed)
+    robot, ocp = build_baseline_ocp(
+        "default", nodes=nodes, tau_nodes=tau_nodes
+    )
+    solver_args = copy.deepcopy(SOLVER_ARGS[solver])
+    # Suppress one CasADi timing table per MPC loop; numerical options remain
+    # identical to main.py.
+    solver_args["opts"].setdefault("print_time", False)
+    if max_iter is not None:
+        solver_args["opts"][f"{solver}.max_iter"] = max_iter
+    if tolerance is not None:
+        solver_args["opts"][f"{solver}.tol"] = tolerance
+    ocp.init_solver(solver, solver_args)
+    objective_fn = ca.Function(
+        "phase0_mpc_objective", [ocp.opti.x, ocp.opti.p], [ocp.opti.f]
+    )
+
+    x_init = np.asarray(ocp.x_nom).copy()
+    solve_times: list[float] = []
+    violations: list[float] = []
+    objectives: list[float] = []
+    iterations: list[int] = []
+    statuses: list[str] = []
+    success_flags: list[bool] = []
+    completed = 0
+    error = None
+    last_solution = np.empty(0)
+    started = time.perf_counter()
+
+    for loop in range(loops):
+        try:
+            ocp.update_params(x_init, loop * 0.015)
+            solve_started = time.perf_counter()
+            solution = ocp.solver_function(*ocp.get_solver_params())
+            solve_times.append(time.perf_counter() - solve_started)
+            stats = ocp.solver_function.stats()
+            params = ocp.opti.value(ocp.opti.p)
+            g, lbg, ubg = ocp.g_data(solution, params)
+            violation = float(ocp.constr_viol_norm_inf(g, lbg, ubg))
+            objective = float(objective_fn(solution, params))
+            success = bool(stats.get("success", False))
+            status = str(stats.get("return_status"))
+            count = _iteration_count(stats, solver)
+
+            violations.append(violation)
+            objectives.append(objective)
+            iterations.append(-1 if count is None else count)
+            statuses.append(status)
+            success_flags.append(success)
+            last_solution = np.asarray(solution).reshape(-1)
+            completed += 1
+            if not success:
+                break
+
+            ocp.retract_stacked_sol(solution, retract_all=False)
+            x_init = np.asarray(
+                ocp.dyn.state_integrate()(x_init, ocp.DX_prev[1])
+            ).reshape(-1)
+        except Exception as exc:  # preserve sequence diagnostics
+            error = f"{type(exc).__name__}: {exc}"
+            break
+
+    elapsed = time.perf_counter() - started
+    all_successful = (
+        completed == loops
+        and all(success_flags)
+        and error is None
+        and max(violations, default=float("inf"))
+        <= DEFAULT_CONSTRAINT_TOLERANCE
+    )
+    commit, dirty = _git_metadata()
+    backend_version = (
+        _conda_package_version("ipopt")
+        if solver == "ipopt"
+        else _conda_package_version("libfatrop")
+    )
+    summary = {
+        "experiment": "phase_00_baseline_headless_mpc",
+        "method": "wb_mpc_original_baseline",
+        "scenario": "default_mpc_sequence",
+        "seed": seed,
+        "solver": solver,
+        "solver_version": (
+            f"{solver} {backend_version} via CasADi {_package_version('casadi')}"
+        ),
+        "solver_status": statuses[-1] if statuses else "EXCEPTION",
+        "success": all_successful,
+        "objective_value": objectives[-1] if objectives else None,
+        "iteration_count": int(sum(iterations)) if iterations else None,
+        "wall_clock_time_seconds": elapsed,
+        "primal_feasibility": max(violations, default=None),
+        "maximum_equality_residual": None,
+        "maximum_inequality_violation": max(violations, default=None),
+        "maximum_joint_limit_violation": None,
+        "maximum_torque_limit_violation": None,
+        "maximum_friction_constraint_violation": None,
+        "end_effector_task_error": None,
+        "constraint_metrics_note": (
+            "Aggregate per-loop baseline Opti violation; unavailable categories "
+            "remain NOT VERIFIED."
+        ),
+        "error": error,
+        "git_commit": commit,
+        "git_dirty": dirty,
+        "timestamp_utc": dt.datetime.now(dt.UTC).isoformat(),
+        "machine": platform.platform(),
+        "python_version": platform.python_version(),
+        "model": {
+            "nq": robot.nq,
+            "nv": robot.nv,
+            "nj": robot.nj,
+            "nf": robot.nf,
+            "mass_kg": float(ocp.mass),
+            "initialization": "main_equivalent_computeAllTerms_before_make_ocp",
+            "initial_force_target": _initial_force_target_diagnostics(ocp),
+            "foot_frames": [
+                robot.model.frames[index].name for index in robot.foot_frames
+            ],
+            "arm_ee_frame": robot.model.frames[robot.arm_ee_frame].name,
+        },
+        "problem": {
+            "nodes": nodes,
+            "tau_nodes": tau_nodes,
+            "decision_variables": int(ocp.opti.nx),
+            "constraints": int(ocp.opti.ng),
+            "parameters": int(ocp.opti.np),
+            "max_iter": max_iter,
+            "tolerance": tolerance,
+            "requested_loops": loops,
+            "completed_loops": completed,
+        },
+    }
+    arrays = {
+        "stacked_solution": last_solution,
+        "solve_times_seconds": np.asarray(solve_times),
+        "constraint_violations": np.asarray(violations),
+        "objective_values": np.asarray(objectives),
+        "iteration_counts": np.asarray(iterations),
+        "solver_statuses": np.asarray(statuses),
+        "success_flags": np.asarray(success_flags, dtype=bool),
+        "final_state": np.asarray(x_init),
     }
     return summary, arrays
 
@@ -306,6 +503,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--max-iter", type=int)
     parser.add_argument("--tolerance", type=float)
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--mpc-loops",
+        type=int,
+        default=0,
+        help="Run this many headless moving-target MPC loops instead of one solve.",
+    )
     parser.add_argument("--output-dir", type=Path)
     parser.add_argument(
         "--allow-failure",
@@ -317,15 +520,28 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> int:
     args = parse_args()
-    summary, arrays = run_smoke(
-        scenario=args.scenario,
-        solver=args.solver,
-        nodes=args.nodes,
-        tau_nodes=args.tau_nodes,
-        max_iter=args.max_iter,
-        tolerance=args.tolerance,
-        seed=args.seed,
-    )
+    if args.mpc_loops:
+        if args.scenario != "default":
+            raise ValueError("--mpc-loops requires --scenario default")
+        summary, arrays = run_mpc_sequence(
+            solver=args.solver,
+            loops=args.mpc_loops,
+            nodes=args.nodes,
+            tau_nodes=args.tau_nodes,
+            max_iter=args.max_iter,
+            tolerance=args.tolerance,
+            seed=args.seed,
+        )
+    else:
+        summary, arrays = run_smoke(
+            scenario=args.scenario,
+            solver=args.solver,
+            nodes=args.nodes,
+            tau_nodes=args.tau_nodes,
+            max_iter=args.max_iter,
+            tolerance=args.tolerance,
+            seed=args.seed,
+        )
     if args.output_dir is not None:
         write_artifacts(args.output_dir, summary, arrays)
     print(json.dumps(summary, indent=2, default=_json_scalar))

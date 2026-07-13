@@ -96,9 +96,23 @@ with the true `main.py` initialization order and original solver options:
 | Fatrop | success / return `0` | 5 | `5.126e-10` |
 | Ipopt | `Solve_Succeeded` | 16 | `1.213e-10` |
 
-This is **VERIFIED** as a current-environment single-shot diagnostic only. A
-corrected clean-prefix run, saved manifests and a complete MPC sequence remain
-**NOT VERIFIED**. See `reports/baseline_initialization_erratum.md`.
+The remediation then recreated `/tmp/wb-mpc-phase0-clean` from
+`environment.lock.yml` and verified Python 3.12.13, Pinocchio 3.3.0, CasADi
+3.6.7, NumPy 2.5.1 and SciPy 1.18.0. The corrected clean-prefix results are:
+
+| Scenario | Solver | Status / iterations | Objective | Constraint violation |
+|---|---|---|---:|---:|
+| moving single solve | Fatrop | success / 5 | `3221.0611233` | `5.126e-10` |
+| moving single solve | Ipopt | success / 16 | `3221.0611236` | `1.213e-10` |
+| static single solve | Ipopt | success / 62 | `16.3977225` | `1.990e-13` |
+| moving MPC core | Fatrop, 200 loops | 200/200 success, 728 total iterations | final `12389.6019388` | max `3.361e-6` |
+
+The 200-loop run had mean aggregate violation `1.961e-7`; exact load-dependent
+wall times are recorded in its manifest. It verifies the no-viewer optimizer/state-update sequence, not
+physics tracking, contact simulation, hardware behavior, or MeshCat playback.
+Corrected artifacts are under `results/phase_00/`; historical invalid artifacts
+are isolated under `results/phase_00/invalid_harness/`. See
+`reports/baseline_initialization_erratum.md`.
 
 ## Reproducibility requirements
 

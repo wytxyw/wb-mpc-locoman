@@ -8,9 +8,10 @@
 The baseline has an initialization-order contract: `main.py` calls
 `pin.computeAllTerms(model, data, q0, zeros(nv))` before constructing the OCP,
 because the current OCP constructor reads `data.mass[0]`. The original Phase 0
-smoke builder skipped this step and captured the sentinel `-1.0`; its solver
-artifacts are invalid as entrypoint-equivalent evidence. A corrected harness
-must preserve this order and assert the resulting positive mass.
+smoke builder skipped this step and captured the sentinel `-1.0`; those solver
+artifacts are invalid as entrypoint-equivalent evidence. The corrected harness
+now preserves this order, records the mass/initialization method in manifests,
+and tests the positive mass and active-contact gravity target.
 
 The baseline layers are:
 

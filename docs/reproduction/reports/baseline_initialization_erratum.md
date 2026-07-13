@@ -2,9 +2,9 @@
 
 Date: 2026-07-13
 
-Status: **VERIFIED DIAGNOSIS**. Phase 0 baseline-solver evidence is
-**REOPENED**; the Phase 1--4 RoLoMa implementations are **NOT AFFECTED** by
-the erroneous mass value.
+Status: **VERIFIED DIAGNOSIS AND REMEDIATION**. Corrected Phase 0 evidence now
+passes; the Phase 1--4 RoLoMa implementations were **NOT AFFECTED** by the
+erroneous historical mass value.
 
 ## Finding
 
@@ -53,10 +53,9 @@ adding only the `main.py` initialization call before OCP construction:
 | Fatrop | `max_iter=10`, `tol=1e-3` | success / return `0` | 5 | `5.126139512867667e-10` |
 | Ipopt | `max_iter=100`, `tol=1e-3` | `Solve_Succeeded` | 16 | `1.212505651437823e-10` |
 
-This verifies single-shot feasibility in the existing `wb-mpc` environment.
-It does **not** replace Phase 0 acceptance artifacts: the corrected builder has
-not yet been run in a newly created clean prefix, the diagnostic was not saved
-with a manifest, and the complete 200-loop MPC remains **NOT VERIFIED**.
+This diagnostic established the repair before implementation. The same
+construction was subsequently run in a recreated clean prefix and saved with
+manifests; results are recorded below.
 
 The Fatrop failure log with the sentinel mass executed iterations 0--9, entered
 restoration and repeatedly reported `degenerate Jacobian`. Its saved
@@ -89,13 +88,14 @@ regression evidence.
 | Scope | Dependency on faulty Phase 0 value/artifact | Impact | Required action |
 |---|---|---|---|
 | Phase 0 clean installation | none | none | retain installation evidence |
-| Phase 0 static/default solver artifacts | constructed with `mass=-1.0` | **INVALID AS MAIN-EQUIVALENT BASELINE EVIDENCE** | fix harness and regenerate |
+| Historical Phase 0 solver artifacts | constructed with `mass=-1.0` | **INVALID AS MAIN-EQUIVALENT BASELINE EVIDENCE** | retained under `invalid_harness/` only |
+| Corrected Phase 0 artifacts | main-equivalent initialization and positive mass | none | accepted for optimizer comparisons |
 | Phase 1 model/dynamics/contact units | `RoLoMaModel` calls `pin.computeTotalMass` directly | none | no rerun required for this erratum |
 | Phase 2 Problem 1 | uses `RoLoMaModel.mass` for `m*g/4`; does not load Phase 0 artifacts | none | no rerun required |
 | Phase 3 Problem 2 | consumes Phase 2 trajectory and the same positive model mass | none | no rerun required |
 | Phase 4 Problem 3 | composes Phase 2/3 and uses the same positive model mass | none | no rerun required |
 | Phase 5 contact switching | planned on the RoLoMa adapter | no current impact | retain positive-mass contract test |
-| Phase 6 baseline comparison | would consume/rely on Phase 0 baseline evidence | **BLOCKED until corrected baseline artifacts exist** | repair and rerun Phase 0 baseline evidence first |
+| Phase 6 baseline comparison | consumes corrected Phase 0 baseline evidence | Phase 0 blocker cleared | still requires Phase 6 physics-tracking gate |
 
 The full regression suite includes the historical static baseline test. Its
 pass result remains a fact, but that test no longer establishes equivalence to
@@ -121,26 +121,35 @@ MPLCONFIGDIR=/tmp/matplotlib-baseline-erratum \
   -m unittest discover -s tests -q
 ```
 
-Result: **42 tests passed in 28.328 s**. This confirms that the documentation
-change and impact classification do not disturb the accepted Phase 1--4 paths;
-it does not cure the semantic gap in the existing Phase 0 static test.
+That pre-repair audit result was **42 tests passed in 28.328 s**. After the
+repair, the recreated clean prefix passed the expanded **44-test** suite,
+including mass/gravity-target and three-loop MPC regression tests.
 
-## Repair plan
+## Remediation implementation and results
 
-The minimum baseline-preserving correction is:
+The minimum baseline-preserving correction was completed:
 
-1. make `build_baseline_ocp` execute the same `pin.computeAllTerms(model, data,
+1. `build_baseline_ocp` now executes the same `pin.computeAllTerms(model, data,
    q0, zeros(nv))` call as `main.py`, before `make_ocp`;
-2. add regressions asserting `ocp.mass > 0`, equality with
+2. regressions assert `ocp.mass > 0`, equality with
    `pin.computeTotalMass(model)`, and that active trot force targets sum to
    `m*g`;
-3. add an explicit first-solve schedule/force-initialization diagnostic;
-4. recreate the clean prefix from `environment.lock.yml` and regenerate all
-   three Phase 0 result directories with new hashes and manifests;
-5. retain the historical directories only if renamed and clearly marked
-   `INVALID_HARNESS`; never compare them with Problems 1--3;
-6. separately verify at least one complete headless MPC sequence before making
-   a closed-loop baseline claim.
+3. manifests record the initialization method, mass and node-zero active/swing
+   force-target diagnostic;
+4. `/tmp/wb-mpc-phase0-clean` was recreated from `environment.lock.yml`, and
+   three corrected single-solve result directories were regenerated;
+5. historical directories were moved to `results/phase_00/invalid_harness/`;
+6. a 200-loop headless Fatrop MPC optimizer sequence completed 200/200 solves
+   with maximum aggregate violation `3.360896982940176e-6`.
+
+Here `f_des` is the unmasked nominal input-cost target, so its swing-foot
+entries may be nonzero. They are not solved contact forces; the baseline masks
+the warm start and imposes swing zero-force constraints separately.
+
+Corrected single-solve results are Fatrop 5 iterations / `5.126e-10`, Ipopt 16
+/ `1.213e-10`, and static Ipopt 62 / `1.990e-13`. The 200-loop sequence used
+728 total iterations and had mean aggregate violation `1.961e-7`; exact
+load-dependent wall times are retained in its manifest and raw arrays.
 
 A more robust long-term change would replace `self.data.mass[0]` in the shared
 baseline OCP constructor with `pin.computeTotalMass`. That touches every
@@ -148,4 +157,6 @@ baseline dynamics formulation and is therefore a shared-code refactor, not the
 minimum harness correction. It requires explicit approval and regression tests
 for all OCP variants.
 
-No functional source code or generated artifact was changed by this erratum.
+The remediation changes only the experiment harness and its tests. It does not
+change `main.py`, `optimization/`, `dynamics/`, robot assets, solver numerical
+options, or baseline equations.

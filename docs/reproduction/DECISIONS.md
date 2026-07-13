@@ -201,4 +201,7 @@
   initialization error.
 - **Shared-code alternative:** replacing `data.mass[0]` in the baseline OCP
   constructor requires separate approval and regression of every OCP variant.
-- **Status:** ACCEPTED ERRATUM; artifact regeneration OPEN.
+- **Remediation result:** corrected clean-prefix Fatrop/Ipopt/static solves and
+  a 200-loop Fatrop optimizer sequence pass; historical artifacts are isolated
+  under `results/phase_00/invalid_harness/`.
+- **Status:** ACCEPTED ERRATUM; MINIMUM REPAIR COMPLETE.

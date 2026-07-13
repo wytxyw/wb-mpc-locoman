@@ -101,14 +101,13 @@ thresholds. Reference objective weights are `(1,0,0)` for SUF, torque, and
 contact-force terms; changing them requires a distinct config and cannot
 replace the reference result.
 
-Historical baseline artifacts remain under `results/phase_00/`, but the
-2026-07-13 initialization audit marks all current contents
-`INVALID_HARNESS`: they were constructed with `mass=-1.0` and must not enter a
-comparison table or plot. Corrected artifacts must use a main-equivalent
-initialization order, assert the expected positive mass/gravity target, run in
-the clean locked environment, and receive new hashes/manifests. Problem 1
-artifacts under `results/phase_02*/` are independent and remain valid. A result
-manifest distinguishes methods as `wb_mpc_original_baseline` versus
+Corrected baseline artifacts are under `results/phase_00/{default_fatrop,
+default_ipopt,static_ipopt,default_fatrop_mpc_200}`. They use main-equivalent
+initialization, the expected positive mass/gravity target, the clean locked
+environment and hash-bearing manifests. Historical `mass=-1.0` artifacts are
+preserved only under `results/phase_00/invalid_harness/` and must never enter a
+comparison table or plot. Problem 1 artifacts under `results/phase_02*/` remain
+independent. Manifests distinguish `wb_mpc_original_baseline` from
 `roloma_nlp_problem_1`.
 
 Paper force ranges and timings are contextual references, not B2+Z1
@@ -134,9 +133,10 @@ Simulation applies declared finite disturbance directions and reports
 seed comparisons report every seed, median, spread, and number of non-decreasing
 pairs; no failed run is silently dropped.
 
-Phase 6 may not admit the original baseline comparison group until the Phase 0
-remediation in `reports/baseline_initialization_erratum.md` is complete. Merely
-raising solver iteration limits does not satisfy this gate.
+Phase 0 remediation is complete for the optimizer core. Phase 6 may admit the
+corrected original baseline group, but it must still pass that phase's
+undisturbed physics-tracking gates. The 200-loop headless result is not a
+simulation result.
 
 ## Reporting labels
 

@@ -1,10 +1,10 @@
 # RoLoMa Reproduction Execution Plan
 
-Execution update (2026-07-13): the clean-install portion of Phase 0 is
-**VERIFIED**, but its baseline-solver evidence is **REOPENED** because the smoke
-builder omitted `main.py`'s required Pinocchio data initialization. Phases
-1--3 remain **VERIFIED** because their independent adapter computes total mass
-directly and consumes no Phase 0 artifact. Phase 4 is **PARTIALLY VERIFIED**:
+Execution update (2026-07-13): Phase 0 is **VERIFIED after remediation**. The
+smoke builder now matches `main.py`'s Pinocchio initialization order; corrected
+clean-prefix Fatrop, Ipopt, static, and 200-loop headless MPC artifacts pass.
+Historical `mass=-1.0` artifacts remain isolated under `invalid_harness/`.
+Phases 1--3 remain **VERIFIED**. Phase 4 is **PARTIALLY VERIFIED**:
 the joint Problem 3 implementation passes feasibility, independent-SUF,
 non-worsening, and deterministic gates, but the predefined standing-reach task
 improved independent `sum rho` by only numerical roundoff rather than 1%. See
@@ -80,13 +80,11 @@ and the project lead approves continuing. Status vocabulary is `VERIFIED`,
 
 ### Phase 0 — Environment and original baseline
 
-**Execution erratum (2026-07-13): REOPENED for solver evidence.** The existing
-three result directories were built with `data.mass[0] == -1.0` and are barred
-from comparisons. Correctly initialized current-environment moving solves pass
-with both original Fatrop and Ipopt options, but the Phase 0 gate now requires
-a corrected main-equivalent builder, positive-mass/gravity-target tests and
-new clean-prefix artifacts. This does not roll back the isolated Phase 1--4
-acceptance; it blocks Phase 6 baseline comparison until repaired.
+**Execution erratum (2026-07-13): REMEDIATED.** The original three result
+directories used `data.mass[0] == -1.0`; they are preserved under
+`results/phase_00/invalid_harness/` and barred from comparisons. The corrected
+builder, positive-mass/gravity-target tests, new clean-prefix artifacts and a
+200-loop headless MPC run now pass without changing baseline mathematics.
 
 - **Goal:** prove clean installation, model loading, and at least one supported
   baseline solve without changing the baseline mathematics.

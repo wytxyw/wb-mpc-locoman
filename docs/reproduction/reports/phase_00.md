@@ -2,9 +2,9 @@
 
 Date: 2026-07-10
 
-Status: **PARTIALLY VERIFIED / REOPENED**. Clean installation remains
-**VERIFIED**; the original baseline-solver artifacts are invalid as
-`main.py`-equivalent evidence because of the initialization error below.
+Status: **VERIFIED AFTER REMEDIATION**. The original solver artifacts remain
+invalid as `main.py`-equivalent evidence, but corrected clean-prefix artifacts
+and a 200-loop headless MPC optimizer sequence now pass.
 
 ## Post-hoc erratum (2026-07-13)
 
@@ -25,9 +25,9 @@ problem/options, a current-environment diagnostic produced:
 
 The historical failures therefore do not establish moving-target
 infeasibility. The complete evidence and cross-phase audit are in
-`baseline_initialization_erratum.md`. Phase 0 baseline acceptance remains
-reopened until the corrected harness is tested in a clean prefix and new
-artifacts are saved. No Phase 0 artifact should be used in a method comparison.
+`baseline_initialization_erratum.md`. The remediation now preserves those
+artifacts under `results/phase_00/invalid_harness/` and replaces the formal
+result directories with corrected clean-prefix runs.
 
 ## Hypothesis
 
@@ -101,6 +101,23 @@ Covered behavior:
 - explicit-success static Ipopt solve;
 - manifest, JSON residual/config, NPZ raw data, solver log, and hashes.
 
+### Remediation tests (2026-07-13)
+
+The clean prefix was recreated from the unchanged lock. After the corrected
+builder and new regression tests, the complete current suite passed **44
+tests**. The baseline-specific suite covers:
+
+- equality between captured mass and `pin.computeTotalMass`;
+- positive `77.26826983000421 kg` mass;
+- active trot force targets summing to `m*g`;
+- initialization and mass fields in the manifest;
+- a three-loop headless Fatrop MPC regression.
+
+The manifest's `f_des` diagnostic is the baseline's unmasked nominal input-cost
+target. Nonzero entries for swing feet are not solved swing contact forces;
+swing-force zeroing is imposed separately by the contact constraints and warm
+start masking.
+
 ## Historical solver results — invalid harness initialization
 
 All runs used the clean environment, seed 0, 14 nodes, and `tau_nodes=3`, but
@@ -113,9 +130,28 @@ for forensic traceability only.
 | default moving target | Ipopt original, max 100 | `Maximum_Iterations_Exceeded` | 28150.8697 | 100 | 3.537 s incl. build | 433.7675 |
 | static stand | Ipopt max 500, tol `1e-6` | `Solve_Succeeded` | 1034.2008 | 121 | 3.890 s incl. build | `2.132e-13` |
 
-Raw artifacts are under ignored `results/phase_00/` with one directory per
-row. They are **INVALID_HARNESS evidence** and must not be described as the
-behavior of the `main.py` baseline.
+These artifacts are preserved under ignored
+`results/phase_00/invalid_harness/`. They are **INVALID_HARNESS evidence** and
+must not be described as the behavior of the `main.py` baseline.
+
+## Corrected clean-prefix results
+
+All corrected runs use seed 0, 14 nodes, `tau_nodes=3`, mass
+`77.26826983000421 kg`, and manifests recording
+`main_equivalent_computeAllTerms_before_make_ocp`.
+
+| Scenario | Solver/config | Status | Objective | Iterations | Aggregate violation |
+|---|---|---|---:|---:|---:|
+| default moving target | Fatrop original | success / return `0` | `3221.0611233` | 5 | `5.126e-10` |
+| default moving target | Ipopt original | `Solve_Succeeded` | `3221.0611236` | 16 | `1.213e-10` |
+| static stand | Ipopt max 500, tol `1e-6` | `Solve_Succeeded` | `16.3977225` | 62 | `1.990e-13` |
+| default MPC core, 200 loops | Fatrop original | 200/200 success | final `12389.6019388` | 728 total | max `3.361e-6` |
+
+The 200-loop run had mean aggregate violation `1.961e-7` and maximum 8
+iterations in one solve. Exact load-dependent wall times are retained in the
+manifest and raw per-loop array. It advances the optimizer state exactly like
+`main.py` but omits viewer/playback; it is not a physics-simulation or hardware
+result.
 
 ## Numerical residual inspection
 
@@ -143,10 +179,9 @@ passes the semantic Phase 0 gate because the problem was not initialized like
 ## Limitations and unresolved issues
 
 - Correctly initialized single-shot default Fatrop and Ipopt are **VERIFIED**
-  in the existing environment, but clean-environment accepted artifacts remain
-  **NOT VERIFIED**.
-- Full 200-loop `main.py` plus MeshCat playback was not used as an acceptance
-  test; the headless runner exercises its optimization core once.
+  in the clean environment with saved artifacts.
+- The 200-loop headless optimizer/state-update core is **VERIFIED**; MeshCat
+  playback, physics tracking and hardware behavior remain **NOT VERIFIED**.
 - Baseline residuals cannot yet be split into the categories required for new
   RoLoMa results.
 - NVIDIA driver status remains **NOT VERIFIED** and is irrelevant to Phase 0.
@@ -159,9 +194,7 @@ rollback.
 
 ## Next entry condition
 
-The clean installation and model-dimension parts of Phase 0 remain accepted.
-The baseline-solver part is reopened. Its new entry gate is a corrected
-main-equivalent builder, positive-mass/gravity-target regression tests, and
-regenerated clean-prefix artifacts. Phase 1--4 do not need rollback because
-their independent model adapter computes total mass directly; see the erratum
-impact table.
+The remediation gate is met: main-equivalent construction, positive mass,
+gravity-target regression, clean-prefix artifacts, and a 200-loop headless
+sequence all pass. Phase 0 is again **VERIFIED**. Phase 1--4 required no
+rollback because their independent adapter computes total mass directly.
