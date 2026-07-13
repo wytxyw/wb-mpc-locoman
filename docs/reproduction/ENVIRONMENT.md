@@ -47,15 +47,16 @@ conda env create -f environment.yaml
 conda activate wb-mpc
 ```
 
-With a writable temporary package cache, the corrected command completed a
-networked dependency-resolution dry run on linux-64. No environment was
-created and no package was installed. Therefore dependency solvability is
-**PARTIALLY VERIFIED** and clean installation remains **NOT VERIFIED**.
+During the initial documentation probe, a writable temporary package cache let
+the corrected command complete a networked dependency-resolution dry run on
+linux-64; that probe itself created no environment. Phase 0 later created and
+tested the clean prefix recorded above, so clean installation is now
+**VERIFIED historically** for the locked environment.
 
 `environment.yaml` pins only Python and Pinocchio directly. CasADi, NumPy,
 SciPy, Ipopt and libfatrop are runtime requirements used by the source but are
-currently transitive or unpinned. Phase 0 will produce a reviewed explicit
-lock without upgrading dependencies silently.
+transitive or unpinned there. Phase 0 therefore added the reviewed
+`environment.lock.yml` without upgrading dependencies silently.
 
 The first clean install from a conda-forge-only exact lock failed because the
 observed working environment uses `conda-forge::matplotlib` together with
@@ -63,9 +64,9 @@ observed working environment uses `conda-forge::matplotlib` together with
 channel-qualified matplotlib-base package explicitly rather than relying on
 the user's implicit conda configuration.
 
-## Baseline probes
+## Baseline probes and 2026-07-13 erratum
 
-Default four-axis, 14-node RNEA problem:
+The original Phase 0 default four-axis, 14-node RNEA probes reported:
 
 | Solver | Status | Iterations | Wall time | Constraint violation |
 |---|---|---:|---:|---:|
@@ -74,14 +75,30 @@ Default four-axis, 14-node RNEA problem:
 
 Static-stand Ipopt probe reached `1.267e-5` constraint violation at the
 100-iteration limit but still returned failure. These probes establish that
-the entry and solver plugins run; they do not establish convergence.
+the entry and solver plugins run; they do not establish baseline behavior.
 
-Phase 0 added a transparent static smoke configuration that changes only
-Ipopt's iteration limit to 500 and tolerance to `1e-6`. In the clean
-environment it returned `Solve_Succeeded` after 121 iterations with objective
-`1034.2007642` and aggregate constraint violation `2.132e-13`. The default
-moving-target configurations remain **NOT VERIFIED** because their original
-settings still fail.
+Phase 0 added a static smoke configuration that changed only Ipopt's iteration
+limit to 500 and tolerance to `1e-6`. It returned `Solve_Succeeded` after 121
+iterations with objective `1034.2007642` and aggregate constraint violation
+`2.132e-13`.
+
+These three results were later found to use an invalid harness initialization:
+the builder omitted `main.py`'s pre-OCP `pin.computeAllTerms` call, so the OCP
+read `data.mass[0] == -1.0` instead of `77.26826983000421 kg`. They remain
+useful failure diagnostics but are **INVALID AS MAIN-EQUIVALENT BASELINE
+EVIDENCE**.
+
+On 2026-07-13, the existing `wb-mpc` environment repeated the moving target
+with the true `main.py` initialization order and original solver options:
+
+| Solver | Status | Iterations | Constraint violation |
+|---|---|---:|---:|
+| Fatrop | success / return `0` | 5 | `5.126e-10` |
+| Ipopt | `Solve_Succeeded` | 16 | `1.213e-10` |
+
+This is **VERIFIED** as a current-environment single-shot diagnostic only. A
+corrected clean-prefix run, saved manifests and a complete MPC sequence remain
+**NOT VERIFIED**. See `reports/baseline_initialization_erratum.md`.
 
 ## Reproducibility requirements
 

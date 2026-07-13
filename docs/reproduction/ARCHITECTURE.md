@@ -5,6 +5,13 @@
 `main.py` constructs `B2_Z1(arm_joints=4)`, selects an OCP through
 `optimization.make_ocp`, and repeatedly solves a short-horizon tracking MPC.
 
+The baseline has an initialization-order contract: `main.py` calls
+`pin.computeAllTerms(model, data, q0, zeros(nv))` before constructing the OCP,
+because the current OCP constructor reads `data.mass[0]`. The original Phase 0
+smoke builder skipped this step and captured the sentinel `-1.0`; its solver
+artifacts are invalid as entrypoint-equivalent evidence. A corrected harness
+must preserve this order and assert the resulting positive mass.
+
 The baseline layers are:
 
 1. `utils/robot.py`: URDF/SRDF loading, reduced robot construction, limits,
@@ -107,6 +114,12 @@ validate_result(model, task, result) -> ResidualReport
 4. Save raw arrays to NPZ and metadata/configuration to JSON.
 5. Recompute residuals independently from saved arrays.
 6. Generate plots only from saved artifacts.
+
+Unlike the baseline OCP constructor, `RoLoMaModel` obtains mass with
+`pin.computeTotalMass(model, data)` during construction. Problems 1--3 use
+only this adapter and their own artifacts; they neither inherit the Phase 0
+sentinel value nor consume a Phase 0 trajectory. This isolation is the basis
+for retaining their acceptance after the Phase 0 erratum.
 
 `roloma.problem1.load_problem1_artifacts` verifies all manifest hashes before
 reconstructing `TrajectoryResult`. `python -m experiments.problem1_replay`

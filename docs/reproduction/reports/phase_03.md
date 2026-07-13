@@ -6,6 +6,14 @@ Status: **VERIFIED** for fixed-trajectory NLP Problem 2 on the repository-native
 B2 + Z1 static and four-second Phase 2 trajectories. Original ANYmal+Kinova
 absolute SUF reproduction remains **NOT VERIFIED**.
 
+## Post-hoc Phase 0 impact audit (2026-07-13)
+
+Problem 2 is not affected by the Phase 0 smoke-runner mass error. It consumes
+only hash-checked Phase 2 trajectories and uses the same `RoLoMaModel.mass`
+computed by `pin.computeTotalMass` for SUF scaling. It imports no Phase 0
+trajectory or baseline force target. Existing Problem 2 artifacts and
+acceptance residuals require no rerun for this erratum.
+
 ## Implementation hypothesis
 
 For every Phase 2 control knot, fixing `q`, nominal joint torque `tau`, nominal

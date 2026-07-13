@@ -2,7 +2,32 @@
 
 Date: 2026-07-10
 
-Status: **VERIFIED**, with original default convergence **NOT VERIFIED**.
+Status: **PARTIALLY VERIFIED / REOPENED**. Clean installation remains
+**VERIFIED**; the original baseline-solver artifacts are invalid as
+`main.py`-equivalent evidence because of the initialization error below.
+
+## Post-hoc erratum (2026-07-13)
+
+`experiments.baseline_smoke.build_baseline_ocp` omitted the
+`pin.computeAllTerms(...)` call that `main.py` executes before `make_ocp`.
+Consequently `OCP.__init__` captured `robot.data.mass[0] == -1.0` instead of
+the B2+Z1 mass `77.26826983000421 kg`. The resulting negative gravity-force
+target contaminated the objective and initial guess in every Phase 0 solver
+artifact.
+
+With the true `main.py` initialization order and otherwise unchanged moving
+problem/options, a current-environment diagnostic produced:
+
+| Solver | Status | Iterations | Aggregate violation |
+|---|---|---:|---:|
+| Fatrop | success / return `0` | 5 | `5.126e-10` |
+| Ipopt | `Solve_Succeeded` | 16 | `1.213e-10` |
+
+The historical failures therefore do not establish moving-target
+infeasibility. The complete evidence and cross-phase audit are in
+`baseline_initialization_erratum.md`. Phase 0 baseline acceptance remains
+reopened until the corrected harness is tested in a clean prefix and new
+artifacts are saved. No Phase 0 artifact should be used in a method comparison.
 
 ## Hypothesis
 
@@ -76,9 +101,11 @@ Covered behavior:
 - explicit-success static Ipopt solve;
 - manifest, JSON residual/config, NPZ raw data, solver log, and hashes.
 
-## Solver results
+## Historical solver results — invalid harness initialization
 
-All runs used the clean environment, seed 0, 14 nodes, and `tau_nodes=3`.
+All runs used the clean environment, seed 0, 14 nodes, and `tau_nodes=3`, but
+all were constructed with the invalid `mass=-1.0` value. The numbers are kept
+for forensic traceability only.
 
 | Scenario | Solver/config | Status | Objective | Iterations | Wall time | Aggregate violation |
 |---|---|---|---:|---:|---:|---:|
@@ -87,30 +114,37 @@ All runs used the clean environment, seed 0, 14 nodes, and `tau_nodes=3`.
 | static stand | Ipopt max 500, tol `1e-6` | `Solve_Succeeded` | 1034.2008 | 121 | 3.890 s incl. build | `2.132e-13` |
 
 Raw artifacts are under ignored `results/phase_00/` with one directory per
-row. Default failures are preserved and are not described as convergence.
+row. They are **INVALID_HARNESS evidence** and must not be described as the
+behavior of the `main.py` baseline.
 
 ## Numerical residual inspection
 
 The baseline exposes only the aggregate Opti constraint vector and bound
-violation. It has no category registry, so maximum equality, joint, torque,
-friction, and task-specific residuals are explicitly **NOT VERIFIED** in Phase
-0 artifacts. Adding those categories belongs to new reproduction infrastructure
-and must not be backported into the original algorithm without regression
-tests.
+violation. A post-hoc row-level inspection located the historical default
+maxima in the floating-base RNEA equality's vertical component: `534.907` for
+Fatrop and `433.768` for Ipopt. Joint, torque, friction, and task-specific
+maxima remain **NOT VERIFIED** because the Phase 0 artifact schema has no
+constraint-category registry.
 
-The static aggregate violation `2.132e-13` passes the Phase 0 `1e-3` gate.
+The static aggregate violation `2.132e-13` is numerically small, but no longer
+passes the semantic Phase 0 gate because the problem was not initialized like
+`main.py`.
 
 ## Diff self-review
 
 - `main.py`, `args.py`, `optimization/`, `dynamics/`, `utils/robot.py`, and
   robot models are unchanged.
-- The smoke runner calls the same `make_ocp` and baseline classes as `main.py`.
+- The smoke runner calls the same `make_ocp` and baseline classes as `main.py`,
+  but the original review missed the required pre-construction
+  `computeAllTerms` call. The former equivalence claim is withdrawn.
 - The accepted static case changes only Ipopt maximum iterations and tolerance.
 - Generated results and caches remain ignored.
 
 ## Limitations and unresolved issues
 
-- Original default Fatrop and Ipopt configurations remain **NOT VERIFIED**.
+- Correctly initialized single-shot default Fatrop and Ipopt are **VERIFIED**
+  in the existing environment, but clean-environment accepted artifacts remain
+  **NOT VERIFIED**.
 - Full 200-loop `main.py` plus MeshCat playback was not used as an acceptance
   test; the headless runner exercises its optimization core once.
 - Baseline residuals cannot yet be split into the categories required for new
@@ -125,6 +159,9 @@ rollback.
 
 ## Next entry condition
 
-Phase 0 acceptance is met: clean install, exact baseline dimensions, passing
-tests, explicit static solver success, raw artifacts, and recorded default
-failures. Phase 1 may begin after this diff is committed.
+The clean installation and model-dimension parts of Phase 0 remain accepted.
+The baseline-solver part is reopened. Its new entry gate is a corrected
+main-equivalent builder, positive-mass/gravity-target regression tests, and
+regenerated clean-prefix artifacts. Phase 1--4 do not need rollback because
+their independent model adapter computes total mass directly; see the erratum
+impact table.

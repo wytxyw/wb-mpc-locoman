@@ -101,9 +101,15 @@ thresholds. Reference objective weights are `(1,0,0)` for SUF, torque, and
 contact-force terms; changing them requires a distinct config and cannot
 replace the reference result.
 
-Baseline artifacts remain under `results/phase_00/`; Problem 1 artifacts use
-`results/phase_02*/`. A result manifest also distinguishes methods as
-`wb_mpc_original_baseline` versus `roloma_nlp_problem_1`.
+Historical baseline artifacts remain under `results/phase_00/`, but the
+2026-07-13 initialization audit marks all current contents
+`INVALID_HARNESS`: they were constructed with `mass=-1.0` and must not enter a
+comparison table or plot. Corrected artifacts must use a main-equivalent
+initialization order, assert the expected positive mass/gravity target, run in
+the clean locked environment, and receive new hashes/manifests. Problem 1
+artifacts under `results/phase_02*/` are independent and remain valid. A result
+manifest distinguishes methods as `wb_mpc_original_baseline` versus
+`roloma_nlp_problem_1`.
 
 Paper force ranges and timings are contextual references, not B2+Z1
 acceptance targets.
@@ -127,6 +133,10 @@ Simulation applies declared finite disturbance directions and reports
 `tested_direction_failure_threshold`. This metric is not called SUF. Paired
 seed comparisons report every seed, median, spread, and number of non-decreasing
 pairs; no failed run is silently dropped.
+
+Phase 6 may not admit the original baseline comparison group until the Phase 0
+remediation in `reports/baseline_initialization_erratum.md` is complete. Merely
+raising solver iteration limits does not satisfy this gate.
 
 ## Reporting labels
 

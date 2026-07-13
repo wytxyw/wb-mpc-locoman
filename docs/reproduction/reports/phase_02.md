@@ -79,6 +79,16 @@ Changed:
 Removed: none. Baseline `main.py`, `optimization/`, `dynamics/`, and
 `utils/robot.py` changes: none. Dependencies changed: none.
 
+## Post-hoc Phase 0 impact audit (2026-07-13)
+
+Problem 1 is not affected by the Phase 0 smoke-runner mass error. Its model is
+the six-axis `RoLoMaModel`, which computes total mass directly; the objective's
+`m*g/4` normalization therefore used `77.2682698300042 kg`, not `-1.0`.
+Problem 1 neither imports `baseline_smoke` nor loads `results/phase_00`.
+Accepted trajectories and residuals require no rerun for this erratum. The
+report's result-isolation claim remains valid, while the current Phase 0
+directories are now excluded from future comparisons.
+
 ## Commands and tests
 
 ```bash

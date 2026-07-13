@@ -105,6 +105,16 @@ four-contact stacked matrix shape `(20,12)`.
   configurations; the free-flyer URDF bounds are not physically meaningful.
 - Contact impacts are outside this phase.
 
+## Post-hoc Phase 0 impact audit (2026-07-13)
+
+Phase 1 is not affected by the Phase 0 smoke-runner mass error.
+`RoLoMaModel.__init__` calls `pin.computeTotalMass` directly and recorded
+`77.2682698300042 kg`; it does not read a Phase 0 artifact. The four historical
+Phase 0 regression tests included in the 14-test count still executed and
+passed, but their static solver test no longer proves equivalence to `main.py`.
+The ten Phase 1 model/contact checks and their numerical residuals remain
+valid.
+
 ## Rollback
 
 Revert the Phase 1 commit. All new code is isolated under `roloma/`, `tasks/`,

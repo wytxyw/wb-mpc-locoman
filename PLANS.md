@@ -1,13 +1,17 @@
 # RoLoMa Reproduction Execution Plan
 
-Execution update (2026-07-13): Phases 0 through 3 are **VERIFIED** and Phase 4
-is **PARTIALLY VERIFIED**. Joint NLP Problem 3 is implemented and passes the
-same-task feasibility, independent-SUF, non-worsening, and deterministic gates,
-but the predefined standing-reach task improved independent `sum rho` by only
-numerical roundoff rather than the planned 1%. See
-`docs/reproduction/reports/phase_04.md`. The repository
-assessment below records the state at plan approval and is retained as
-historical baseline evidence.
+Execution update (2026-07-13): the clean-install portion of Phase 0 is
+**VERIFIED**, but its baseline-solver evidence is **REOPENED** because the smoke
+builder omitted `main.py`'s required Pinocchio data initialization. Phases
+1--3 remain **VERIFIED** because their independent adapter computes total mass
+directly and consumes no Phase 0 artifact. Phase 4 is **PARTIALLY VERIFIED**:
+the joint Problem 3 implementation passes feasibility, independent-SUF,
+non-worsening, and deterministic gates, but the predefined standing-reach task
+improved independent `sum rho` by only numerical roundoff rather than 1%. See
+`docs/reproduction/reports/phase_04.md` and
+`docs/reproduction/reports/baseline_initialization_erratum.md`. The repository
+assessment below records the state at plan approval; its initial baseline
+solver conclusions have been superseded by that erratum.
 
 ## 1. Objective and sources of truth
 
@@ -75,6 +79,14 @@ and the project lead approves continuing. Status vocabulary is `VERIFIED`,
 ## 5. Phases
 
 ### Phase 0 — Environment and original baseline
+
+**Execution erratum (2026-07-13): REOPENED for solver evidence.** The existing
+three result directories were built with `data.mass[0] == -1.0` and are barred
+from comparisons. Correctly initialized current-environment moving solves pass
+with both original Fatrop and Ipopt options, but the Phase 0 gate now requires
+a corrected main-equivalent builder, positive-mass/gravity-target tests and
+new clean-prefix artifacts. This does not roll back the isolated Phase 1--4
+acceptance; it blocks Phase 6 baseline comparison until repaired.
 
 - **Goal:** prove clean installation, model loading, and at least one supported
   baseline solve without changing the baseline mathematics.

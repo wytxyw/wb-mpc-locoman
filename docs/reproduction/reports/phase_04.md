@@ -7,6 +7,16 @@ independent SUF cross-check, non-worsening gate, deterministic repeat, artifact
 generation, and full regression suite pass. The predefined 1% improvement gate
 does not: NLP1 and NLP3 have equal independent SUF to numerical precision.
 
+## Post-hoc Phase 0 impact audit (2026-07-13)
+
+Problem 3 is not affected by the Phase 0 smoke-runner mass error. It composes
+the independently isolated Problem 1/2 implementations, uses their positive
+`RoLoMaModel.mass`, and regenerates its own NLP1/SUF warm starts. It does not
+load a Phase 0 baseline result. Existing feasibility, independent-SUF and
+non-worsening conclusions therefore remain valid. Only a future comparison
+against the original wb-mpc baseline is blocked pending corrected Phase 0
+artifacts.
+
 ## Pre-implementation hypothesis
 
 The accepted Phase 2 standing-reach task has hard stance/base/hand constraints

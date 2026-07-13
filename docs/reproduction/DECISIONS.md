@@ -181,3 +181,24 @@
   thresholds explicit and avoids copying them into a second configuration
   type; it refines the earlier abbreviated three-argument planned contract.
 - **Status:** ACCEPTED FOR PHASE 4.
+
+## D-016 — Phase 0 initialization erratum and artifact invalidation
+
+- **Decision:** withdraw the claim that the existing Phase 0 solver artifacts
+  reproduce `main.py`. Mark them `INVALID_HARNESS` for comparisons and reopen
+  the baseline-solver portion of Phase 0.
+- **Evidence:** the smoke builder omitted `main.py`'s pre-OCP
+  `pin.computeAllTerms`; `OCP.__init__` therefore captured `mass=-1.0` instead
+  of `77.26826983000421 kg`. With the true initialization order, original
+  moving Fatrop and Ipopt options succeed in 5 and 16 iterations with aggregate
+  violations `5.126e-10` and `1.213e-10`.
+- **Downstream decision:** retain Phase 1--4 acceptance. Their isolated
+  `RoLoMaModel` calls `pin.computeTotalMass`, they do not load Phase 0
+  trajectories, and all force/SUF scaling uses that positive mass.
+- **Minimum repair:** correct only the experiment builder first, add
+  mass/gravity-target regressions, recreate the clean environment and
+  regenerate artifacts. Do not increase solver iterations to conceal the
+  initialization error.
+- **Shared-code alternative:** replacing `data.mass[0]` in the baseline OCP
+  constructor requires separate approval and regression of every OCP variant.
+- **Status:** ACCEPTED ERRATUM; artifact regeneration OPEN.
