@@ -4,24 +4,15 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import replace
+import json
 from pathlib import Path
 
 from roloma.model import RoLoMaModel
-from roloma.problem1 import solve_problem1, write_problem1_artifacts
+from roloma.problem1 import (
+    solve_problem1,
+    write_problem1_artifacts,
+)
 from tasks.problem1 import load_problem1_config
-
-
-def result_meets_phase2_gate(result) -> bool:
-    residuals = result.residuals
-    return bool(
-        result.solver.success
-        and residuals.maximum_equality_residual <= 1e-6
-        and residuals.maximum_inequality_violation <= 1e-6
-        and residuals.stance_foot_position_error <= 1e-5
-        and residuals.end_effector_position_error <= 1e-4
-        and residuals.end_effector_orientation_error <= 1e-3
-        and residuals.boundary_velocity_norm <= 1e-6
-    )
 
 
 def run(config_path: Path, output_dir: Path):
@@ -58,7 +49,8 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     result = run(args.config, args.output_dir)
-    passed = result_meets_phase2_gate(result)
+    manifest = json.loads((args.output_dir / "manifest.json").read_text())
+    passed = bool(manifest["accepted"])
     print(
         f"status={result.solver.status} success={result.solver.success} "
         f"objective={result.solver.objective_value} "

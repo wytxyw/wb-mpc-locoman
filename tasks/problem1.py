@@ -9,7 +9,11 @@ from typing import Any
 import numpy as np
 
 from roloma.model import RoLoMaModel
-from roloma.transcription import Problem1Options
+from roloma.transcription import (
+    Problem1AcceptanceThresholds,
+    Problem1Options,
+    Problem1Regularization,
+)
 from tasks.spec import ContactSchedule, EndEffectorPoseTarget, TaskSpec
 
 
@@ -17,7 +21,7 @@ def load_problem1_config(
     path: Path, model: RoLoMaModel
 ) -> tuple[TaskSpec, Problem1Options, dict[str, Any]]:
     config = json.loads(path.read_text())
-    if config.get("schema_version") != 1:
+    if config.get("schema_version") not in {1, 2}:
         raise ValueError("Unsupported Problem 1 task schema")
     if config.get("reference_configuration") != "standing_with_arm_up":
         raise ValueError("Phase 2 configs require standing_with_arm_up")
@@ -55,6 +59,8 @@ def load_problem1_config(
     solver = config.get("solver", {})
     if solver.get("name", "ipopt") != "ipopt":
         raise ValueError("Phase 2 task configs require the Ipopt solver")
+    objective = config.get("objective", {})
+    acceptance = config.get("acceptance_thresholds", {})
     options = Problem1Options(
         max_iterations=int(solver.get("max_iterations", 1000)),
         tolerance=float(solver.get("tolerance", 1e-8)),
@@ -65,6 +71,28 @@ def load_problem1_config(
         expand=bool(solver.get("expand", True)),
         base_velocity_limit=tuple(
             float(value) for value in config["base_velocity_limit"]
+        ),
+        regularization=Problem1Regularization(
+            torque_weight=float(objective.get("torque_weight", 1.0)),
+            contact_force_weight=float(
+                objective.get("contact_force_weight", 1.0)
+            ),
+        ),
+        acceptance=Problem1AcceptanceThresholds(
+            equality=float(acceptance.get("equality", 1e-6)),
+            inequality=float(acceptance.get("inequality", 1e-6)),
+            stance_position=float(
+                acceptance.get("stance_position", 1e-5)
+            ),
+            end_effector_position=float(
+                acceptance.get("end_effector_position", 1e-4)
+            ),
+            end_effector_orientation=float(
+                acceptance.get("end_effector_orientation", 1e-3)
+            ),
+            boundary_velocity=float(
+                acceptance.get("boundary_velocity", 1e-6)
+            ),
         ),
     )
     return task, options, config

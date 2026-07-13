@@ -97,12 +97,14 @@
 
 - **Decision:** introduce `a[k]` as an explicit auxiliary decision variable,
   constrain `v[k+1]=v[k]+h*a[k]`, and enforce RNEA with that same value. Minimize
-  `sum h*(||tau/tau_limit||^2 + ||lambda/(m*g/4)||^2)`.
+  `sum h*(w_tau||tau/tau_limit||^2 + w_lambda||lambda/(m*g/4)||^2)`;
+  both nonnegative weights are explicit JSON configuration values.
 - **Reason:** the auxiliary variable is algebraically equivalent to the paper's
   implicit `(v[k+1]-v[k])/h` in Eqs. (12)–(13) and retains sparse local
   dynamics. Figure 2 permits minimizing actuator torques and contact forces but
   does not prescribe relative physical-unit weights; the stated normalization
-  makes the two terms dimensionless and is fixed for all Problem 1 runs.
+  makes the two terms dimensionless. The accepted static/reach configs use
+  `w_tau=w_lambda=1`; alternative weights require a distinct config artifact.
 - **Deviation:** objective scaling is an implementation choice, not a numerical
   value reported by the paper.
 - **Status:** ACCEPTED FOR PHASE 2.

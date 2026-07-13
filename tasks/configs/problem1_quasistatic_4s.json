@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "name": "phase_02_quasistatic_hand_motion_4s",
   "description": "Four-second full-stance hand-pose change; B2+Z1 task, not an original-paper trajectory.",
   "status": "APPROXIMATION",
@@ -8,6 +8,18 @@
   "segments": 8,
   "friction_coefficients": [0.7, 0.7, 0.7, 0.7],
   "base_velocity_limit": [2.0, 2.0, 2.0, 4.0, 4.0, 4.0],
+  "objective": {
+    "torque_weight": 1.0,
+    "contact_force_weight": 1.0
+  },
+  "acceptance_thresholds": {
+    "equality": 1e-6,
+    "inequality": 1e-6,
+    "stance_position": 1e-5,
+    "end_effector_position": 1e-4,
+    "end_effector_orientation": 1e-3,
+    "boundary_velocity": 1e-6
+  },
   "fixed_base": true,
   "end_effector_targets": [
     {

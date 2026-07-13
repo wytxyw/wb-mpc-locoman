@@ -16,8 +16,12 @@ import numpy as np
 
 from roloma.model import RoLoMaModel
 from roloma.transcription import (
+    Problem1AcceptanceThresholds,
     Problem1Options,
+    Problem1Regularization,
     Problem1Transcription,
+    ResidualReport,
+    SolverMetadata,
     TrajectoryResult,
     validate_result,
 )
@@ -53,6 +57,25 @@ def solve_problem1(
     return transcription.solve(solver_version=solver_version())
 
 
+def result_meets_problem1_acceptance(
+    result: TrajectoryResult, options: Problem1Options
+) -> bool:
+    """Apply the acceptance thresholds stored with the run configuration."""
+    residuals = result.residuals
+    thresholds = options.acceptance
+    return bool(
+        result.solver.success
+        and residuals.maximum_equality_residual <= thresholds.equality
+        and residuals.maximum_inequality_violation <= thresholds.inequality
+        and residuals.stance_foot_position_error <= thresholds.stance_position
+        and residuals.end_effector_position_error
+        <= thresholds.end_effector_position
+        and residuals.end_effector_orientation_error
+        <= thresholds.end_effector_orientation
+        and residuals.boundary_velocity_norm <= thresholds.boundary_velocity
+    )
+
+
 def _git_metadata() -> tuple[str, bool]:
     try:
         commit = subprocess.check_output(
@@ -78,6 +101,10 @@ def _json_value(value: Any) -> Any:
 
 def _write_json(path: Path, value: Any) -> None:
     path.write_text(json.dumps(value, indent=2, default=_json_value) + "\n")
+
+
+def _file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def write_problem1_artifacts(
@@ -117,7 +144,7 @@ def write_problem1_artifacts(
         outputs.append(
             {
                 "path": path.name,
-                "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
+                "sha256": _file_sha256(path),
             }
         )
 
@@ -137,9 +164,11 @@ def write_problem1_artifacts(
         "solver_version": result.solver.version,
         "solver_status": result.solver.status,
         "success": result.solver.success,
+        "accepted": result_meets_problem1_acceptance(result, options),
         "objective_value": result.solver.objective_value,
         "iteration_count": result.solver.iteration_count,
         "wall_clock_time_seconds": result.solver.wall_clock_time_seconds,
+        "solver_error": result.solver.error,
         "solver_options": {
             "max_iterations": options.max_iterations,
             "tolerance": options.tolerance,
@@ -147,6 +176,8 @@ def write_problem1_artifacts(
             "hessian_approximation": "limited-memory",
             "base_velocity_limit": list(options.base_velocity_limit),
         },
+        "objective_configuration": options.regularization.to_dict(),
+        "acceptance_thresholds": options.acceptance.to_dict(),
         "problem": {
             "duration": task.duration,
             "segments": task.segments,
@@ -164,11 +195,74 @@ def write_problem1_artifacts(
     _write_json(output_dir / "manifest.json", manifest)
 
 
+def load_problem1_artifacts(output_dir: Path) -> TrajectoryResult:
+    """Load a saved trajectory after verifying every recorded file hash."""
+    output_dir = Path(output_dir)
+    manifest = json.loads((output_dir / "manifest.json").read_text())
+    expected_files = {
+        "config.json",
+        "residuals.json",
+        "raw_result.npz",
+        "solver.log",
+    }
+    recorded_files = {item["path"] for item in manifest.get("outputs", [])}
+    if recorded_files != expected_files:
+        raise ValueError(
+            f"Artifact manifest files {recorded_files}, expected {expected_files}"
+        )
+    for item in manifest["outputs"]:
+        relative = Path(item["path"])
+        if relative.name != item["path"]:
+            raise ValueError(f"Unsafe artifact path: {item['path']}")
+        path = output_dir / relative
+        if _file_sha256(path) != item["sha256"]:
+            raise ValueError(f"Artifact hash mismatch: {relative}")
+
+    residual_values = json.loads((output_dir / "residuals.json").read_text())
+    residuals = ResidualReport(**residual_values)
+    for key, value in residual_values.items():
+        if manifest.get(key) != value:
+            raise ValueError(f"Manifest/residual mismatch for {key}")
+
+    with np.load(output_dir / "raw_result.npz", allow_pickle=False) as arrays:
+        raw = {key: np.array(arrays[key], copy=True) for key in arrays.files}
+    problem = manifest["problem"]
+    solver = SolverMetadata(
+        name=str(manifest["solver"]),
+        version=str(manifest["solver_version"]),
+        status=str(manifest["solver_status"]),
+        success=bool(manifest["success"]),
+        objective_value=manifest["objective_value"],
+        iteration_count=manifest["iteration_count"],
+        wall_clock_time_seconds=float(manifest["wall_clock_time_seconds"]),
+        error=manifest.get("solver_error"),
+        decision_variables=int(problem["decision_variables"]),
+        constraints=int(problem["constraints"]),
+        jacobian_nonzeros=int(problem["jacobian_nonzeros"]),
+    )
+    return TrajectoryResult(
+        time=raw["time"],
+        q=raw["q"],
+        v=raw["v"],
+        a=raw["a"],
+        tau=raw["tau"],
+        contact_forces=raw["lambda"],
+        contact_active=raw["contact_active"].astype(bool),
+        foot_targets=raw["foot_targets"],
+        solver=solver,
+        residuals=residuals,
+    )
+
+
 __all__ = [
     "Problem1Options",
+    "Problem1Regularization",
+    "Problem1AcceptanceThresholds",
     "Problem1Transcription",
     "TrajectoryResult",
     "solve_problem1",
     "validate_result",
     "write_problem1_artifacts",
+    "load_problem1_artifacts",
+    "result_meets_problem1_acceptance",
 ]

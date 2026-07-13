@@ -101,11 +101,18 @@ validate_result(model, task, result) -> ResidualReport
 5. Recompute residuals independently from saved arrays.
 6. Generate plots only from saved artifacts.
 
+`roloma.problem1.load_problem1_artifacts` verifies all manifest hashes before
+reconstructing `TrajectoryResult`. `python -m experiments.problem1_replay`
+then checks the saved schedule against `config.json`, recomputes all residuals,
+and either performs a headless knot replay or optional MeshCat visualization.
+
 Phase 2 uses `roloma.transcription.Problem1Transcription`: direct configuration
 variables plus an explicit auxiliary acceleration, semi-implicit manifold
 integration, full-horizon inverse dynamics/bounds/friction, and hard pose
 constraints. `roloma.transcription.validate_result` recomputes every reported
 residual from output arrays rather than trusting the Opti constraint vector.
+Objective weights and acceptance thresholds are immutable `Problem1Options`
+members populated from each schema-v2 task JSON and copied into the manifest.
 
 ## Coordinate and sign conventions
 

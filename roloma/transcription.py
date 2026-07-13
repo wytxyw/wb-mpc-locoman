@@ -7,7 +7,7 @@ the repository's online MPC formulations.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 import time
 from typing import Any
 
@@ -25,8 +25,52 @@ from tasks.spec import TaskSpec
 
 
 @dataclass(frozen=True)
+class Problem1Regularization:
+    """Dimensionless Problem 1 objective weights.
+
+    Torque is normalized by the per-joint effort limit and contact force by
+    one quarter of robot weight before these weights are applied.
+    """
+
+    torque_weight: float = 1.0
+    contact_force_weight: float = 1.0
+
+    def __post_init__(self):
+        values = np.asarray(
+            (self.torque_weight, self.contact_force_weight), dtype=float
+        )
+        if np.any(~np.isfinite(values)) or np.any(values < 0.0):
+            raise ValueError(
+                "regularization weights must be finite and nonnegative"
+            )
+
+    def to_dict(self) -> dict[str, float]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class Problem1AcceptanceThresholds:
+    """Configured numerical gates used by the runner and replay checker."""
+
+    equality: float = 1e-6
+    inequality: float = 1e-6
+    stance_position: float = 1e-5
+    end_effector_position: float = 1e-4
+    end_effector_orientation: float = 1e-3
+    boundary_velocity: float = 1e-6
+
+    def __post_init__(self):
+        values = np.asarray(tuple(asdict(self).values()), dtype=float)
+        if np.any(~np.isfinite(values)) or np.any(values <= 0.0):
+            raise ValueError("acceptance thresholds must be finite and positive")
+
+    def to_dict(self) -> dict[str, float]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
 class Problem1Options:
-    """Numerical options and task-specific floating-base velocity bounds."""
+    """Numerical, objective, acceptance, and base-bound options."""
 
     solver: str = "ipopt"
     max_iterations: int = 1000
@@ -42,6 +86,12 @@ class Problem1Options:
         4.0,
         4.0,
     )
+    regularization: Problem1Regularization = field(
+        default_factory=Problem1Regularization
+    )
+    acceptance: Problem1AcceptanceThresholds = field(
+        default_factory=Problem1AcceptanceThresholds
+    )
     solver_log_path: str | None = None
 
     def __post_init__(self):
@@ -51,6 +101,10 @@ class Problem1Options:
             raise ValueError("max_iterations must be positive")
         if self.tolerance <= 0.0 or self.acceptable_tolerance <= 0.0:
             raise ValueError("solver tolerances must be positive")
+        if not isinstance(self.regularization, Problem1Regularization):
+            raise ValueError("regularization must be Problem1Regularization")
+        if not isinstance(self.acceptance, Problem1AcceptanceThresholds):
+            raise ValueError("acceptance must be Problem1AcceptanceThresholds")
         limit = np.asarray(self.base_velocity_limit, dtype=float)
         if limit.shape != (6,) or np.any(~np.isfinite(limit)) or np.any(limit <= 0):
             raise ValueError("base_velocity_limit must contain six positive values")
@@ -469,11 +523,14 @@ class Problem1Transcription:
     def _build_objective(self) -> None:
         torque_scale = ca.DM(self.model.joint_torque_limit)
         single_foot_weight = self.model.mass * 9.81 / 4.0
+        regularization = self.options.regularization
         objective = 0
         for k in range(self.task.segments):
             objective += self.task.step * (
-                ca.sumsqr(self.tau[:, k] / torque_scale)
-                + ca.sumsqr(self.contact_forces[:, k] / single_foot_weight)
+                regularization.torque_weight
+                * ca.sumsqr(self.tau[:, k] / torque_scale)
+                + regularization.contact_force_weight
+                * ca.sumsqr(self.contact_forces[:, k] / single_foot_weight)
             )
         self.opti.minimize(objective)
 

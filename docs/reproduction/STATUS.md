@@ -20,10 +20,10 @@ full-stance tasks. Problems 2 and 3 have not started.**
 | Clean environment install | VERIFIED | `/tmp/wb-mpc-phase0-clean` created from `environment.lock.yml`; clean tests passed |
 | Baseline smoke convergence | VERIFIED | static Ipopt: `Solve_Succeeded`, 121 iterations, violation `2.132e-13` |
 | Original default convergence | NOT VERIFIED | Fatrop and Ipopt default moving-target probes failed |
-| Six-axis B2+Z1 model contract | VERIFIED | `nq=25,nv=24,nj=18`, expected frames, current 21-test suite passes |
+| Six-axis B2+Z1 model contract | VERIFIED | `nq=25,nv=24,nj=18`, expected frames, current 24-test suite passes |
 | Manifold/RNEA/Jacobian units | VERIFIED | max inspected errors `1.096e-16`, `4.263e-14`, `5.154e-11` |
 | Four-sided friction pyramid | VERIFIED at unit level | inside/boundary/outside/negative-normal and stacked tests pass |
-| NLP Problem 1 | VERIFIED for Phase 2 full stance | Ipopt static and 4 s solves succeeded; independent maxima `2.842e-14` and `1.421e-13`; 21-test suite passes |
+| NLP Problem 1 | VERIFIED for Phase 2 | Static and 4 s standing reach solve; configurable objective/gates; swing-zero unit solve; deterministic repeat; hash-checked replay; independent maxima `2.842e-14` and `1.421e-13`; 24 tests pass |
 | NLP Problem 2 / SUF | NOT VERIFIED / NOT IMPLEMENTED | no `rho/K_lambda/K_tau` symbols found |
 | NLP Problem 3 | NOT VERIFIED / NOT IMPLEMENTED | no combined robust optimizer found |
 | Contact switching reproduction | NOT VERIFIED | periodic gait flags exist, paper constraints do not |

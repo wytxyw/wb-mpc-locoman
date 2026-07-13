@@ -14,6 +14,24 @@ difference acceleration and preserves local sparsity. Hard task poses plus
 full-horizon physical bounds should produce independently verifiable static and
 four-second feasible trajectories.
 
+## Requirement audit
+
+| Requirement | Evidence | Status |
+|---|---|---|
+| Offline inverse-dynamics direct transcription | `Problem1Transcription`; equal fixed steps and no MPC input | VERIFIED |
+| `q,v,tau,lambda` variables | public Opti matrices plus serialized NPZ arrays; auxiliary `a` documented in D-012 | VERIFIED |
+| State/control bounds and zero boundary velocity | full-knot/full-control constraints and independent residuals | VERIFIED |
+| Hand task and stance-foot constraints | static and knotwise simple standing reach tests | VERIFIED |
+| Swing-foot zero contact force | inactive-contact equality and successful three-stance-foot unit solve with exact zero swing force | VERIFIED at unit level |
+| Friction and inverse-dynamics defects | every active control knot; independently recomputed | VERIFIED |
+| Configurable regularization | schema-v2 `objective.torque_weight/contact_force_weight` | VERIFIED |
+| Configured numerical gates | schema-v2 `acceptance_thresholds`, shared by runner, manifest, and replay | VERIFIED |
+| Complete save and solver log | manifest/config/residuals/NPZ/Ipopt log with hashes | VERIFIED |
+| Serialization and replay | hash-checked loader; headless residual replay; optional MeshCat display | VERIFIED |
+| Same-config repeatability | two 4 s reach solves; all saved array maximum differences exactly `0.0` | VERIFIED |
+| Result isolation | baseline `results/phase_00`, NLP1 `results/phase_02*`, distinct manifest method names | VERIFIED |
+| Prohibited work | no SUF symbols, no MPC-output substitution, no disabled dynamics, no valve/bucket task | VERIFIED by code/config review |
+
 ## Mathematical basis and implementation
 
 - Sec. 3.2 / Eqs. (3)–(4): equal-step direct transcription with `M=N+1` state
@@ -31,8 +49,9 @@ The direct quaternion variable has an explicit unit-norm equality unless a
 task fixes the full base pose. The one-segment static case removes pose rows
 already implied by fixed initial configuration and zero boundary velocities;
 the same poses are still independently checked. D-012 records the dimensionless
-`sum h*(||tau/tau_limit||^2+||lambda/(m*g/4)||^2)` objective. D-013 records the
-task constraints and limited-memory BFGS solver choice.
+`sum h*(w_tau||tau/tau_limit||^2+w_lambda||lambda/(m*g/4)||^2)` objective.
+Both weights are configured; accepted configs use `1.0`. D-013 records the task
+constraints and limited-memory BFGS solver choice.
 
 ## Files
 
@@ -43,6 +62,7 @@ Added:
 - `tasks/configs/problem1_static.json`;
 - `tasks/configs/problem1_quasistatic_4s.json`;
 - `experiments/problem1.py`;
+- `experiments/problem1_replay.py`;
 - `tests/test_problem1.py`;
 - this report.
 
@@ -67,22 +87,29 @@ MPLCONFIGDIR=/tmp/matplotlib-phase2 \
   -m unittest discover -s tests -v
 ```
 
-Result: **21 tests passed** in 11.889 s. This includes all Phase 0/1
+Result: **24 tests passed** in 14.547 s. This includes all Phase 0/1
 regressions, the new SO(3) helper check, static solver success, variable shapes,
 semi-implicit and RNEA defects, every bound/friction category, stance/hand and
-boundary constraints, a nontrivial four-second solve, plus manifest/NPZ
-serialization.
+boundary constraints, a nontrivial four-second solve, explicit swing-zero
+force, deterministic repeat, manifest/NPZ serialization, hash verification,
+headless replay, and a feasibility-only zero-weight objective check.
 
 Accepted experiments were launched with:
 
 ```bash
 python -m experiments.problem1 \
   --config tasks/configs/problem1_static.json \
-  --output-dir results/phase_02/static_accepted_v2
+  --output-dir results/phase_02_revision/static
 
 python -m experiments.problem1 \
   --config tasks/configs/problem1_quasistatic_4s.json \
-  --output-dir results/phase_02/quasistatic_4s_accepted
+  --output-dir results/phase_02_revision/reach_4s
+
+python -m experiments.problem1_replay \
+  --output-dir results/phase_02_revision/static
+
+python -m experiments.problem1_replay \
+  --output-dir results/phase_02_revision/reach_4s
 ```
 
 `results/` is ignored; every directory contains `manifest.json`, `config.json`,
@@ -99,7 +126,7 @@ construction.
 | Solver status | `Solve_Succeeded` | `Solve_Succeeded` |
 | Objective | `0.8470904768` | `16.9361146628` |
 | Iterations | 6 | 7 |
-| Wall time | 0.0447 s | 0.6005 s |
+| Wall time | 0.0440 s | 0.6082 s |
 | Variables / constraints / Jacobian nnz | 152 / 268 / 1,508 | 873 / 1,531 / 12,531 |
 | Independent primal feasibility | `2.842e-14` | `1.421e-13` |
 | Maximum equality residual | `2.842e-14` | `1.421e-13` |
@@ -121,6 +148,15 @@ maximum base velocity `1.419e-16`, maximum joint velocity `0.0511 rad/s`, and
 maximum acceleration `0.0420 rad/s^2`. Thus its task label is numerically
 consistent. Its target is generated from a smooth B2+Z1 arm displacement and
 is an **APPROXIMATION**, not a paper trajectory.
+
+Both configs explicitly set objective weights to `1.0/1.0` and acceptance
+thresholds to equality/inequality `1e-6`, stance `1e-5 m`, hand position
+`1e-4 m`, hand orientation `1e-3 rad`, and boundary velocity `1e-6`. Both
+manifests report `accepted=true`. Headless replay checked every artifact hash,
+reloaded all knots, and reproduced every saved residual exactly (maximum delta
+`0.0`). Two independent runs of the 4 s config both returned
+`Solve_Succeeded`; maximum differences for `q`, `v`, `a`, `tau`, and `lambda`
+were each `0.0`.
 
 Important failed attempts were retained rather than relabelled:
 
@@ -146,17 +182,20 @@ raw array shapes. This is the expected pre-commit phase-report state; the Phase
 - baseline algorithms and defaults are untouched;
 - every control interval has RNEA, torque, and friction constraints;
 - every state knot has joint/velocity bounds; the final state is included;
+- objective weights and numerical gates come from the saved config rather than
+  runner constants;
 - configuration propagation uses Pinocchio manifold operations, never direct
   quaternion addition;
 - nominal dynamics contain only 12 point-foot forces and zero hand disturbance;
 - the residual report is recomputed from arrays and does not reuse Opti values;
 - generated results/caches remain ignored and no large binary is staged;
+- baseline and Problem 1 result roots and method identifiers remain separate;
 - finite disturbance directions, `rho`, `K_lambda`, and `K_tau` were not added.
 
 ## Limitations and unresolved issues
 
-- Contact switching is not exercised; the inactive-force branch exists but
-  remains **PARTIALLY VERIFIED** until the prescribed-switching phase.
+- The zero-force swing branch is verified with a three-stance-foot unit solve;
+  a multi-phase make/break contact schedule remains Phase 5 work.
 - The 4 s task uses eight segments (2 Hz), not the paper's 50/100 Hz benchmark,
   and fixes the base. It proves the formulation on a nontrivial full-stance
   task, not paper solve time or trajectory reproduction.

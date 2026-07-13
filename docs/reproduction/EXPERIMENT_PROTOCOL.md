@@ -68,9 +68,16 @@ Phase 2 has two versioned configurations:
   **APPROXIMATION**, not an original ANYmal+Kinova trajectory.
 
 Problem 1 minimizes the dimensionless time integral of squared torque fractions
-and contact-force fractions defined in D-012. Accepted artifacts are generated
-only by `python -m experiments.problem1` and are independently revalidated from
-the saved arrays.
+and contact-force fractions defined in D-012. The two weights and all equality,
+inequality, stance, hand-pose, and boundary-velocity acceptance thresholds are
+stored in each schema-v2 JSON config and copied to the result manifest.
+Accepted artifacts are generated only by `python -m experiments.problem1` and
+are independently revalidated from the saved arrays. They are hash-checked and
+replayed with `python -m experiments.problem1_replay --output-dir <result>`.
+
+Baseline artifacts remain under `results/phase_00/`; Problem 1 artifacts use
+`results/phase_02*/`. A result manifest also distinguishes methods as
+`wb_mpc_original_baseline` versus `roloma_nlp_problem_1`.
 
 Paper force ranges and timings are contextual references, not B2+Z1
 acceptance targets.
