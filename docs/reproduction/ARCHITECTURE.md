@@ -82,12 +82,19 @@ property because `lambda` is a Python keyword); NPZ artifacts use the exact key
 - `K_tau: [N,nj,3]` reconstructed without matrix inversion;
 - active-constraint diagnostics, solver metadata, and residuals.
 
+`RobustTrajectoryResult` composes an unchanged `TrajectoryResult`, a joint
+`SufResult`, and raw/weighted `Problem3ObjectiveContributions`. Problem 3 does
+not define a second dynamics or robustness implementation: it instantiates
+`Problem1Transcription` and appends the same public
+`add_suf_node_constraints` builder used by fixed-trajectory Problem 2.
+
 The stable callable interfaces are:
 
 ```python
 solve_problem1(model, task, options) -> TrajectoryResult
 analyze_suf(model, trajectory, task, options) -> SufResult
-solve_problem3(model, task, options) -> RobustTrajectoryResult
+solve_problem3(model, task, problem1_options, problem3_options)
+    -> RobustTrajectoryResult
 validate_result(model, task, result) -> ResidualReport
 ```
 
@@ -122,6 +129,15 @@ original-norm robust counterparts. `tasks.problem2` loads capability/solver
 settings without rewriting the Phase 2 config. `experiments.problem2` hashes
 the input before and after analysis and generates `suf_curve.png` only from the
 saved Problem 2 NPZ.
+
+Phase 4 uses `roloma.problem3.Problem3Transcription`. It retains every Problem
+1 variable and constraint, appends `rho[1,N]` and flattened
+`K_lambda[36,N]`, and replaces only the objective. Reference weights implement
+paper Eq. (22); optional torque/contact regularizers reuse the exact Problem 1
+expressions and remain explicit in JSON. `experiments.problem3_compare`
+regenerates NLP1, both independent Problem 2 analyses, NLP3, a deterministic
+NLP3 repeat, objective contributions, raw arrays, plots, and manifests in one
+command.
 
 ## Coordinate and sign conventions
 

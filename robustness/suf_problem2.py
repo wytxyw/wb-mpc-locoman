@@ -124,6 +124,15 @@ class _NodeMatrices:
     friction_rows: tuple[tuple[int, int, np.ndarray, float], ...]
 
 
+@dataclass(frozen=True)
+class SufNodeExpressions:
+    """Physical-unit expressions shared by Problems 2 and 3."""
+
+    rho: Any
+    K_lambda: Any
+    K_tau: Any
+
+
 def _maximum_absolute(value: np.ndarray) -> float:
     return float(np.max(np.abs(np.asarray(value)), initial=0.0))
 
@@ -252,6 +261,92 @@ def reconstruct_k_tau(
     return -support[:, 6:].T @ response - end_effector[:, 6:].T * float(rho)
 
 
+def add_suf_node_constraints(
+    opti: ca.Opti,
+    model: RoLoMaModel,
+    configuration: Any,
+    nominal_tau: Any,
+    nominal_contact_forces: Any,
+    contact_active: np.ndarray,
+    friction_coefficients: np.ndarray,
+    torque_limit: np.ndarray,
+    rho_scaled: Any,
+    K_scaled: Any,
+    *,
+    enforce_nominal_margins: bool,
+) -> SufNodeExpressions:
+    """Add paper Eqs. (15)–(19) for one numeric or symbolic node.
+
+    ``rho_scaled`` and ``K_scaled`` are dimensionless solver variables. The
+    returned expressions are in physical N/Nm units and are used unchanged by
+    both fixed-trajectory Problem 2 and joint Problem 3.
+    """
+    force_scale = model.mass * 9.81 / 4.0
+    torque_limit_value = np.asarray(torque_limit, dtype=float)
+    torque_scale = float(np.max(torque_limit_value))
+    torque_matrix, torque_bound = _torque_polytope(torque_limit_value)
+    active = np.asarray(contact_active, dtype=bool).reshape(4)
+    friction = np.asarray(friction_coefficients, dtype=float).reshape(4)
+
+    rho = force_scale * rho_scaled
+    K_lambda = force_scale * ca.reshape(
+        K_scaled, model.foot_force_dim, 3
+    )
+    support = model.support_jacobian(configuration)
+    end_effector = model.end_effector_jacobian(configuration)
+
+    opti.subject_to(rho_scaled >= 0.0)
+    base_equilibrium = (
+        support[:, :6].T @ K_lambda
+        + end_effector[:, :6].T * rho
+    )
+    opti.subject_to(base_equilibrium / force_scale == 0.0)
+    for foot in range(4):
+        if not active[foot]:
+            opti.subject_to(
+                K_lambda[3 * foot : 3 * (foot + 1), :] == 0.0
+            )
+
+    K_tau = (
+        -support[:, 6:].T @ K_lambda
+        - end_effector[:, 6:].T * rho
+    )
+    for row, bound in zip(torque_matrix, torque_bound, strict=True):
+        margin = bound - ca.DM(row.reshape(1, -1)) @ nominal_tau
+        if enforce_nominal_margins:
+            opti.subject_to(margin >= 0.0)
+        response = ca.DM(row.reshape(1, -1)) @ K_tau
+        opti.subject_to(
+            ca.sumsqr(response / torque_scale)
+            <= (margin / torque_scale) ** 2
+        )
+
+    for foot in range(4):
+        if not active[foot]:
+            continue
+        block, bound = friction_pyramid(friction[foot])
+        foot_force = nominal_contact_forces[
+            3 * foot : 3 * (foot + 1)
+        ]
+        for row, row_bound in zip(block, bound, strict=True):
+            margin = row_bound - ca.DM(row.reshape(1, -1)) @ foot_force
+            if enforce_nominal_margins:
+                opti.subject_to(margin >= 0.0)
+            response = (
+                ca.DM(row.reshape(1, -1))
+                @ K_lambda[3 * foot : 3 * (foot + 1), :]
+            )
+            opti.subject_to(
+                ca.sumsqr(response / force_scale)
+                <= (margin / force_scale) ** 2
+            )
+    return SufNodeExpressions(
+        rho=rho,
+        K_lambda=K_lambda,
+        K_tau=K_tau,
+    )
+
+
 def _solver_options(options: Problem2Options, log_path: str | None) -> dict[str, Any]:
     values: dict[str, Any] = {
         "expand": options.expand,
@@ -287,55 +382,21 @@ def _solve_core(
     rho_scaled = opti.variable(1, count)
     K_scaled = opti.variable(model.foot_force_dim * 3, count)
     force_scale = model.mass * 9.81 / 4.0
-    _, torque_limit = _capabilities(model, task, options)
-    torque_scale = float(np.max(torque_limit))
-
-    opti.subject_to(rho_scaled >= 0.0)
+    friction, torque_limit = _capabilities(model, task, options)
     for column, knot in enumerate(knots):
-        matrices = _node_matrices(model, task, trajectory, options, knot)
-        rho = force_scale * rho_scaled[0, column]
-        K_lambda = force_scale * ca.reshape(
-            K_scaled[:, column], model.foot_force_dim, 3
+        add_suf_node_constraints(
+            opti,
+            model,
+            trajectory.q[knot],
+            trajectory.tau[knot],
+            trajectory.contact_forces[knot].reshape(-1),
+            task.contacts.active[knot],
+            friction,
+            torque_limit,
+            rho_scaled[0, column],
+            K_scaled[:, column],
+            enforce_nominal_margins=False,
         )
-        base_equilibrium = (
-            matrices.support_jacobian[:, :6].T @ K_lambda
-            + matrices.end_effector_jacobian[:, :6].T * rho
-        )
-        opti.subject_to(base_equilibrium / force_scale == 0.0)
-
-        for foot in range(4):
-            if not task.contacts.active[knot, foot]:
-                opti.subject_to(
-                    K_lambda[3 * foot : 3 * (foot + 1), :] == 0.0
-                )
-
-        K_tau = (
-            -matrices.support_jacobian[:, 6:].T @ K_lambda
-            - matrices.end_effector_jacobian[:, 6:].T * rho
-        )
-        nominal_tau = np.asarray(trajectory.tau[knot])
-        for row, bound in zip(
-            matrices.torque_matrix, matrices.torque_bound, strict=True
-        ):
-            margin = float(bound - row @ nominal_tau)
-            if margin < -options.acceptance.inequality:
-                raise ValueError("Negative nominal torque robustness margin")
-            response = ca.DM(row.reshape(1, -1)) @ K_tau
-            opti.subject_to(
-                ca.sumsqr(response / torque_scale)
-                <= (max(margin, 0.0) / torque_scale) ** 2
-            )
-
-        nominal_force = trajectory.contact_forces[knot].reshape(-1)
-        for _, _, row, bound in matrices.friction_rows:
-            margin = float(bound - row @ nominal_force)
-            if margin < -options.acceptance.inequality:
-                raise ValueError("Negative nominal friction robustness margin")
-            response = ca.DM(row.reshape(1, -1)) @ K_lambda
-            opti.subject_to(
-                ca.sumsqr(response / force_scale)
-                <= (max(margin, 0.0) / force_scale) ** 2
-            )
 
     opti.minimize(-ca.sum2(rho_scaled))
     opti.set_initial(rho_scaled, 0.0)
@@ -590,6 +651,27 @@ def analyze_suf(
             jacobian_nonzeros=sum(item.jacobian_nonzeros for item in metadata_parts),
         )
 
+    return evaluate_suf_solution(
+        model,
+        trajectory,
+        task,
+        options,
+        rho,
+        K_lambda,
+        metadata,
+    )
+
+
+def evaluate_suf_solution(
+    model: RoLoMaModel,
+    trajectory: TrajectoryResult,
+    task: TaskSpec,
+    options: Problem2Options,
+    rho: np.ndarray,
+    K_lambda: np.ndarray,
+    solver: SolverMetadata,
+) -> SufResult:
+    """Build shared diagnostics/residuals for fixed or jointly optimized SUF."""
     K_tau = np.empty((task.segments, model.nj, 3))
     for knot in range(task.segments):
         K_tau[knot] = reconstruct_k_tau(
@@ -611,7 +693,7 @@ def analyze_suf(
         active_friction_constraint=active[1],
         minimum_torque_slack=active[2],
         minimum_friction_slack=active[3],
-        solver=metadata,
+        solver=solver,
         residuals=placeholder,
     )
     residuals = validate_suf_result(model, trajectory, task, provisional, options)
@@ -699,6 +781,8 @@ def write_suf_artifacts(
     fixed_trajectory_residuals = json.loads(
         (Path(input_trajectory_dir) / "residuals.json").read_text()
     )
+    if "trajectory" in fixed_trajectory_residuals:
+        fixed_trajectory_residuals = fixed_trajectory_residuals["trajectory"]
 
     _write_json(config_path, source_config)
     _write_json(residuals_path, result.residuals.to_dict())
@@ -854,7 +938,10 @@ __all__ = [
     "Problem2Options",
     "SufResidualReport",
     "SufResult",
+    "SufNodeExpressions",
+    "add_suf_node_constraints",
     "analyze_suf",
+    "evaluate_suf_solution",
     "load_suf_artifacts",
     "reconstruct_k_tau",
     "result_meets_problem2_acceptance",

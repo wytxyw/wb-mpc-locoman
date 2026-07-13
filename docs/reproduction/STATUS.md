@@ -4,8 +4,9 @@ Last updated: 2026-07-13
 
 ## Overall status
 
-**Phases 0 through 3 VERIFIED. Fixed-trajectory RoLoMa NLP Problem 2 and its
-SUF time curve are implemented. NLP Problem 3 has not started.**
+**Phases 0 through 3 VERIFIED. Phase 4 joint NLP Problem 3 is PARTIALLY
+VERIFIED: correctness, feasibility, independent SUF, non-worsening, and
+repeatability pass, but the predefined 1% SUF improvement does not.**
 
 | Component | Status | Evidence |
 |---|---|---|
@@ -20,12 +21,12 @@ SUF time curve are implemented. NLP Problem 3 has not started.**
 | Clean environment install | VERIFIED | `/tmp/wb-mpc-phase0-clean` created from `environment.lock.yml`; clean tests passed |
 | Baseline smoke convergence | VERIFIED | static Ipopt: `Solve_Succeeded`, 121 iterations, violation `2.132e-13` |
 | Original default convergence | NOT VERIFIED | Fatrop and Ipopt default moving-target probes failed |
-| Six-axis B2+Z1 model contract | VERIFIED | `nq=25,nv=24,nj=18`, expected frames, current 34-test suite passes |
+| Six-axis B2+Z1 model contract | VERIFIED | `nq=25,nv=24,nj=18`, expected frames, current 42-test suite passes |
 | Manifold/RNEA/Jacobian units | VERIFIED | max inspected errors `1.096e-16`, `4.263e-14`, `5.154e-11` |
 | Four-sided friction pyramid | VERIFIED at unit level | inside/boundary/outside/negative-normal and stacked tests pass |
 | NLP Problem 1 | VERIFIED for Phase 2 | Static and 4 s standing reach solve; configurable objective/gates; swing-zero unit solve; deterministic repeat; hash-checked replay; independent maxima `2.842e-14` and `1.421e-13`; 24 tests pass |
 | NLP Problem 2 / SUF | VERIFIED for Phase 3 | Fixed static and eight-control-knot Phase 2 inputs; `rho/K_lambda/K_tau`; explicit Ipopt success; original-norm residual max `2.132e-14`; three required sanity checks plus analytic/rotation/swing/node tests; unchanged input hashes; curve/artifacts saved |
-| NLP Problem 3 | NOT VERIFIED / NOT IMPLEMENTED | no combined robust optimizer found |
+| NLP Problem 3 | PARTIALLY VERIFIED for Phase 4 | Shared Problem 1/2 composition; both trajectories feasible; joint/independent `rho` max difference `7.735e-11 N`; independent sums both `360.581395207 N`; deterministic repeat difference `0`; planned 1% gain not supported |
 | Contact switching reproduction | PARTIALLY VERIFIED at unit level | Problem 1 swing force and Problem 2 swing `K_lambda` block are exactly zero in static fixtures; multi-phase schedule remains Phase 5 |
 | Disturbance simulation | NOT VERIFIED / NOT IMPLEMENTED | no physics simulator backend |
 | Paper numerical reproduction | NOT VERIFIED | no original assets or saved results |
@@ -37,16 +38,13 @@ SUF time curve are implemented. NLP Problem 3 has not started.**
 3. Baseline constraint categories cannot be separated with the current OCP;
    Phase 0 reports unavailable categories as NOT VERIFIED.
 
-The local Ferrolho et al. (2020) PDF has now been checked in full; Sec. V and
-Eqs. (16)–(34) are mapped in `phase_03.md`. Phase 3 has no active blocker. The
-four-second task is a B2+Z1
+The local Ferrolho et al. (2020) PDF has been checked in full; Sec. V and
+Eqs. (16)–(34) are mapped in `phase_03.md`. The four-second task is a B2+Z1
 **APPROXIMATION** with fixed base and prescribed hand poses; it does not verify
 the paper's ANYmal+Kinova trajectory, absolute SUF, or timing.
 
 ## Next entry condition
 
-Phase 4 may begin only from an accepted Problem 1 trajectory and its accepted,
-independently revalidated Problem 2 result. The combined formulation must
-reduce to this fixed-trajectory solution within `1e-4`, preserve all Phase 2/3
-residual gates, and remain separate from the later research improvement. Per
-the current user instruction, Phase 4 is not started in this change.
+Phase 5 must not reinterpret the zero Phase 4 gain as success. It may begin
+only with explicit approval and a prescribed contact schedule that preserves
+the verified shared Problem 1/2/3 constraints. Phase 4 stops here as requested.

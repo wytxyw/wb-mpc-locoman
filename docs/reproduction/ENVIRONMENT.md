@@ -115,3 +115,12 @@ the linear/quadratic fixed-matrix transcription. `bound_relax_factor=0` is a
 required recorded option so the independently checked original-norm cone
 residuals are not hidden by Ipopt's default bound relaxation. SciPy HiGHS was
 used only by the direction-sampling test oracle, not by the formal SUF solver.
+
+## Phase 4 solver environment (2026-07-13)
+
+Joint Problem 3 used the same existing environment: Python 3.12.13, Pinocchio
+3.3.0, CasADi 3.6.7, NumPy 2.4.1, SciPy 1.18.0, Matplotlib 3.10.8, and Ipopt
+3.14.17 on the AMD Ryzen 9 7940H host. It was CPU-only. No dependency was
+added, removed, or upgraded. The joint solver used limited-memory BFGS, zero
+Ipopt bound relaxation, the same feasibility tolerances as Problem 1, and an
+independent exact-derivative Problem 2 solve as the SUF correctness oracle.

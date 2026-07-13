@@ -90,6 +90,17 @@ Capability scale changes are allowed only for explicitly labelled controlled
 sanity experiments; they do not change the trajectory. Finite-direction LPs
 are **APPROXIMATION** test oracles and are never saved or named as formal SUF.
 
+Phase 4 has one immutable reference configuration,
+`tasks/configs/problem3_quasistatic_4s.json`. Run
+`python -m experiments.problem3_compare` to regenerate NLP1, joint NLP3, both
+independent fixed-trajectory SUF analyses, a deterministic repeat, and the
+complete comparison under `results/phase_04/reach_comparison`. The predefined
+primary metric is independent `sum rho` over all eight control knots; no knot
+or failed run is filtered. Both methods use the unchanged Phase 2 task and
+thresholds. Reference objective weights are `(1,0,0)` for SUF, torque, and
+contact-force terms; changing them requires a distinct config and cannot
+replace the reference result.
+
 Baseline artifacts remain under `results/phase_00/`; Problem 1 artifacts use
 `results/phase_02*/`. A result manifest also distinguishes methods as
 `wb_mpc_original_baseline` versus `roloma_nlp_problem_1`.

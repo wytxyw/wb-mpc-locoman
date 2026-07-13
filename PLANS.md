@@ -1,10 +1,11 @@
 # RoLoMa Reproduction Execution Plan
 
-Execution update (2026-07-13): Phases 0 through 3 are **VERIFIED**. Phase 3
-implements fixed-trajectory NLP Problem 2 and the SUF time curve; see
-`docs/reproduction/STATUS.md` and `docs/reproduction/reports/phase_03.md` for
-the checked 2020 derivation, commands, solver logs, residuals, sanity tests,
-deviations, and the Phase 4 entry condition. The repository
+Execution update (2026-07-13): Phases 0 through 3 are **VERIFIED** and Phase 4
+is **PARTIALLY VERIFIED**. Joint NLP Problem 3 is implemented and passes the
+same-task feasibility, independent-SUF, non-worsening, and deterministic gates,
+but the predefined standing-reach task improved independent `sum rho` by only
+numerical roundoff rather than the planned 1%. See
+`docs/reproduction/reports/phase_04.md`. The repository
 assessment below records the state at plan approval and is retained as
 historical baseline evidence.
 
@@ -48,7 +49,8 @@ silently resolved.
 ```python
 solve_problem1(model, task, options) -> TrajectoryResult
 analyze_suf(model, trajectory, task, options) -> SufResult
-solve_problem3(model, task, options) -> RobustTrajectoryResult
+solve_problem3(model, task, problem1_options, problem3_options)
+    -> RobustTrajectoryResult
 validate_result(model, task, result) -> ResidualReport
 ```
 
@@ -176,6 +178,12 @@ are unchanged. See `phase_03.md`; no Problem 3 work was started.
   curve, active constraints, limits, Phase 4 entry.
 
 ### Phase 4 — NLP Problem 3 / SUF trajectory optimization
+
+**Execution status (2026-07-13): PARTIALLY VERIFIED.** The reference Eq. (22)
+joint solve and independent comparison pass all correctness/non-worsening
+gates. Independent NLP1/NLP3 sums are both `360.581395207 N`; the planned 1%
+improvement is not supported on the fixed-base, knotwise hard-pose task. No
+task data or weights were changed after observing this result.
 
 - **Goal:** combine Problems 1 and 2 exactly as paper Eqs. (21)–(22).
 - **Non-goals:** no Phase 7 objective or unreported secondary pose objective.

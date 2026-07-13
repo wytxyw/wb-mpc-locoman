@@ -172,6 +172,30 @@ class TrajectoryResult:
         return self.contact_forces
 
 
+def regularization_expressions(
+    model: RoLoMaModel,
+    task: TaskSpec,
+    tau: Any,
+    contact_forces: Any,
+) -> tuple[Any, Any]:
+    """Return the shared unweighted D-012 torque/contact objective terms.
+
+    Both matrices use transcription layout: dimensions by control knot.
+    """
+    torque_scale = ca.DM(model.joint_torque_limit)
+    force_scale = model.mass * 9.81 / 4.0
+    torque_term = 0
+    contact_term = 0
+    for knot in range(task.segments):
+        torque_term += task.step * ca.sumsqr(
+            tau[:, knot] / torque_scale
+        )
+        contact_term += task.step * ca.sumsqr(
+            contact_forces[:, knot] / force_scale
+        )
+    return torque_term, contact_term
+
+
 def _maximum_absolute(value: np.ndarray) -> float:
     return float(np.max(np.abs(np.asarray(value)), initial=0.0))
 
@@ -521,17 +545,22 @@ class Problem1Transcription:
                 opti.subject_to(rotation_error == 0)
 
     def _build_objective(self) -> None:
-        torque_scale = ca.DM(self.model.joint_torque_limit)
-        single_foot_weight = self.model.mass * 9.81 / 4.0
         regularization = self.options.regularization
-        objective = 0
-        for k in range(self.task.segments):
-            objective += self.task.step * (
-                regularization.torque_weight
-                * ca.sumsqr(self.tau[:, k] / torque_scale)
-                + regularization.contact_force_weight
-                * ca.sumsqr(self.contact_forces[:, k] / single_foot_weight)
-            )
+        (
+            self.torque_regularization_expression,
+            self.contact_force_regularization_expression,
+        ) = regularization_expressions(
+            self.model,
+            self.task,
+            self.tau,
+            self.contact_forces,
+        )
+        objective = (
+            regularization.torque_weight
+            * self.torque_regularization_expression
+            + regularization.contact_force_weight
+            * self.contact_force_regularization_expression
+        )
         self.opti.minimize(objective)
 
     def _goal_configuration_guess(self) -> np.ndarray:
@@ -641,7 +670,8 @@ class Problem1Transcription:
         self.opti.set_initial(self.tau, tau_guess.T)
         self.opti.set_initial(self.contact_forces, force_guess.T)
 
-    def _configure_solver(self) -> None:
+    def solver_options(self) -> dict[str, Any]:
+        """Return the tested Problem 1 Ipopt options for shared transcriptions."""
         options: dict[str, Any] = {
             "expand": self.options.expand,
             "print_time": False,
@@ -658,11 +688,17 @@ class Problem1Transcription:
         if self.options.solver_log_path is not None:
             options["ipopt.output_file"] = self.options.solver_log_path
             options["ipopt.file_print_level"] = max(self.options.print_level, 3)
+        return options
+
+    def _configure_solver(self) -> None:
+        options = self.solver_options()
         self.opti.solver(self.options.solver, options)
 
-    def solve(self, *, solver_version: str) -> TrajectoryResult:
+    def solve_values(
+        self, *, solver_version: str
+    ) -> tuple[Any, SolverMetadata]:
+        """Solve the current Opti graph and return its value accessor/metadata."""
         started = time.perf_counter()
-        solution = None
         error = None
         try:
             solution = self.opti.solve()
@@ -673,20 +709,6 @@ class Problem1Transcription:
             value = self.opti.debug.value
             error = f"{type(exception).__name__}: {exception}"
         elapsed = time.perf_counter() - started
-
-        q = np.asarray(value(self.q)).T
-        v = np.asarray(value(self.v)).T
-        a = np.asarray(value(self.a)).reshape(
-            self.model.nv, self.task.segments
-        ).T
-        tau = np.asarray(value(self.tau)).reshape(
-            self.model.nj, self.task.segments
-        ).T
-        forces = np.asarray(value(self.contact_forces)).reshape(
-            self.model.foot_force_dim, self.task.segments
-        ).T.reshape(
-            self.task.segments, 4, 3
-        )
         success = bool(stats.get("success", False)) and error is None
         objective_value = None
         try:
@@ -694,7 +716,7 @@ class Problem1Transcription:
         except Exception:
             pass
         dimensions = self.dimensions
-        provisional_solver = SolverMetadata(
+        metadata = SolverMetadata(
             name=self.options.solver,
             version=solver_version,
             status=str(
@@ -707,6 +729,23 @@ class Problem1Transcription:
             error=error,
             **dimensions,
         )
+        return value, metadata
+
+    def trajectory_from_values(
+        self, value: Any, solver: SolverMetadata
+    ) -> TrajectoryResult:
+        """Extract and independently validate the shared Problem 1 variables."""
+        q = np.asarray(value(self.q)).T
+        v = np.asarray(value(self.v)).T
+        a = np.asarray(value(self.a)).reshape(
+            self.model.nv, self.task.segments
+        ).T
+        tau = np.asarray(value(self.tau)).reshape(
+            self.model.nj, self.task.segments
+        ).T
+        forces = np.asarray(value(self.contact_forces)).reshape(
+            self.model.foot_force_dim, self.task.segments
+        ).T.reshape(self.task.segments, 4, 3)
         placeholder = ResidualReport(*([float("inf")] * 16))
         provisional_result = TrajectoryResult(
             time=self.task.time,
@@ -717,7 +756,7 @@ class Problem1Transcription:
             contact_forces=forces,
             contact_active=np.asarray(self.task.contacts.active).copy(),
             foot_targets=np.asarray(self.task.contacts.foot_targets).copy(),
-            solver=provisional_solver,
+            solver=solver,
             residuals=placeholder,
         )
         residuals = validate_result(
@@ -729,3 +768,7 @@ class Problem1Transcription:
                 "residuals": residuals,
             }
         )
+
+    def solve(self, *, solver_version: str) -> TrajectoryResult:
+        value, metadata = self.solve_values(solver_version=solver_version)
+        return self.trajectory_from_values(value, metadata)

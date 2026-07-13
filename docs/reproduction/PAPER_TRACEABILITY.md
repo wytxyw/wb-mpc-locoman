@@ -27,22 +27,22 @@ implementation symbol and a passing test symbol.
 | Eq. (13) | Semi-implicit dynamics defects | Existing code propagates configuration with `v_k` | `v[k+1]=v[k]+h*a[k]`; manifold `integrate(q[k],h*v[k+1])` | `test_semi_implicit_rnea_and_bounds_residuals` | VERIFIED; accepted configuration/velocity defects `2.220e-16` / `6.939e-18` |
 | Sec. 3.4.1 | NLP Problem 1 | No paper-equivalent builder | `roloma.problem1.solve_problem1`; `validate_result`; `load_problem1_artifacts` | `Problem1StaticTest`, `Problem1QuasistaticTest` | VERIFIED for repeatable, replayable static and 4 s B2+Z1 APPROXIMATION tasks; absolute paper trajectory NOT VERIFIED |
 | Sec. 3.4.2, Eq. (14) | Problem 2 variables `rho,K_lambda` | No baseline equivalent | `robustness.suf_problem2.analyze_suf`, `_solve_core`; fixed `TrajectoryResult` input | `test_shapes_solver_and_paper_residuals`, `test_fixed_trajectory_is_not_modified` | VERIFIED for `[N]` and `[N,12,3]`; 2020 scaled-response meaning recorded in D-014 |
-| Eq. (15) | `rho >= 0` | None | explicit Opti lower bound; `validate_suf_result` | `test_shapes_solver_and_paper_residuals` | VERIFIED; accepted violation `0` |
-| Eq. (16) | Robust friction inequality | None | exact squared SOC in `_solve_core`; original norm in `validate_suf_result` | `test_analytic_matrix_fixture_has_unit_suf`, `test_lower_friction_does_not_increase_controlled_static_suf`, direction LP cross-check | VERIFIED; accepted original-norm violation `0` |
+| Eq. (15) | `rho >= 0` | None | `add_suf_node_constraints`; `validate_suf_result` | `test_shapes_solver_and_paper_residuals` | VERIFIED; accepted violation `0` |
+| Eq. (16) | Robust friction inequality | None | exact squared SOC in `add_suf_node_constraints`; original norm in `validate_suf_result` | `test_analytic_matrix_fixture_has_unit_suf`, `test_lower_friction_does_not_increase_controlled_static_suf`, direction LP cross-check | VERIFIED; accepted original-norm violation `0` |
 | Eq. (17) | Reconstruct `K_tau` | None | `reconstruct_k_tau` | analytic fixture, rotation invariance, residual test | VERIFIED for `[N,18,3]`; accepted reconstruction residual `0` |
-| Eq. (18) | Floating-base SUF equality | None | `_solve_core`; `validate_suf_result` | `test_shapes_solver_and_paper_residuals`, analytic fixture | VERIFIED; accepted max `2.132e-14` |
-| Eq. (19) | Robust actuator-torque inequality | None | exact squared SOC in `_solve_core`; original norm in `validate_suf_result` | `test_lower_torque_limit_does_not_increase_controlled_static_suf`, direction LP cross-check | VERIFIED; accepted original-norm violation `0` |
+| Eq. (18) | Floating-base SUF equality | None | `add_suf_node_constraints`; `validate_suf_result` | `test_shapes_solver_and_paper_residuals`, analytic fixture | VERIFIED; accepted max `2.132e-14` |
+| Eq. (19) | Robust actuator-torque inequality | None | exact squared SOC in `add_suf_node_constraints`; original norm in `validate_suf_result` | `test_lower_torque_limit_does_not_increase_controlled_static_suf`, direction LP cross-check | VERIFIED; accepted original-norm violation `0` |
 | Eq. (20) | Maximize sum of fixed-trajectory SUF | None | `analyze_suf` monolithic/node modes | `test_node_and_monolithic_solutions_match` | VERIFIED; eight-knot max difference `6.671e-11 N` |
-| Sec. 3.4.3, Eq. (21) | Combined Problem 3 variables | None | `roloma.problem3.solve_problem3` | `test_problem3_shapes` | NOT VERIFIED / NOT IMPLEMENTED |
-| Eq. (22) | Maximize sum of trajectory SUF | None | exact reference Problem 3 objective | independent Problem 2 comparison | NOT VERIFIED / NOT IMPLEMENTED |
-| Sec. 3.5 | Prescribed contact switching; zero swing `K_lambda` | Periodic gait flags and swing-force constraint exist | inactive block equality in `_solve_core` | `test_swing_contact_k_lambda_block_is_zero` | VERIFIED at static unit level with exact zero block; multi-phase switching remains NOT VERIFIED until Phase 5 |
+| Sec. 3.4.3, Eq. (21) | Combined Problem 3 variables | None | `roloma.problem3.Problem3Transcription`; shared `add_suf_node_constraints` | `test_joint_variables_solver_and_shared_residuals`, `test_fixed_trajectory_reduces_exactly_to_problem2`, `test_zero_suf_weight_is_problem1_consistent` | VERIFIED implementation: 1,169 variables = 873 Problem 1 + `8*(1+36)`; no duplicated robust equations |
+| Eq. (22) | Maximize sum of trajectory SUF | None | `Problem3Transcription._build_objective`; reference weights `(1,0,0)` | `test_objective_contributions_and_artifacts`, `Problem3QuasistaticComparisonTest` | VERIFIED objective and independent cross-check; Phase 4 experiment PARTIALLY VERIFIED because the predefined 1% gain was `1.58e-14%` |
+| Sec. 3.5 | Prescribed contact switching; zero swing `K_lambda` | Periodic gait flags and swing-force constraint exist | inactive block equality in shared `add_suf_node_constraints` | `test_swing_contact_k_lambda_block_is_zero` | VERIFIED at static unit level with exact zero block; multi-phase switching remains NOT VERIFIED until Phase 5 |
 
 ## Computation and experiments
 
 | Paper item | Paper evidence | Repository status | Planned evidence |
 |---|---|---|---|
-| Sec. 3.6 / Table 1 | Problem 1/2/3 solve times at 50/100 Hz | Problem 2 B2+Z1 static/eight-knot solves VERIFIED at `0.0105/0.0612 s`; paper timing remains NOT VERIFIED | Report B2+Z1 timings beside, never as a direct reproduction claim |
-| Table 2 | Variable/constraint/Jacobian sizes for 4 s at 100 Hz | Problem 2 eight-knot B2+Z1 size VERIFIED: `296/600/18,296`; paper 100 Hz size NOT VERIFIED | Saved in manifest/report |
+| Sec. 3.6 / Table 1 | Problem 1/2/3 solve times at 50/100 Hz | Eight-knot B2+Z1 NLP1/NLP3 solves VERIFIED at `0.641/1.077 s`; paper timing remains NOT VERIFIED | Report B2+Z1 timings beside, never as a direct reproduction claim |
+| Table 2 | Variable/constraint/Jacobian sizes for 4 s at 100 Hz | Eight-knot B2+Z1 NLP3 size VERIFIED: `1,169/2,131/41,099`; paper 100 Hz size NOT VERIFIED | Saved in manifest/report |
 | Sec. 4.2 | 30-minute real-robot repeatability | OUT OF SCOPE | No hardware claim |
 | Sec. 4.3 | Wheel +24%, lever +18% mean SUF | NOT VERIFIED | Versioned B2+Z1 hard-path tasks; test relative trend only |
 | Sec. 4.4 | Leg capability/SUF analysis | NOT VERIFIED | Torque/friction reduction monotonicity and active-constraint diagnostics |

@@ -1,0 +1,33 @@
+{
+  "schema_version": 1,
+  "name": "phase_04_problem3_quasistatic_4s_comparison",
+  "description": "Reference Eq. (22) joint NLP3 comparison on the unchanged Phase 2 standing reach task.",
+  "problem1_task_config": "tasks/configs/problem1_quasistatic_4s.json",
+  "objective": {
+    "suf_weight": 1.0,
+    "torque_regularization_weight": 0.0,
+    "contact_force_regularization_weight": 0.0
+  },
+  "acceptance_thresholds": {
+    "suf": {
+      "equality": 1e-6,
+      "inequality": 1e-6,
+      "rho_nonnegative": 1e-9
+    },
+    "comparison": {
+      "joint_independent_rho": 1e-4,
+      "nonworse_sum_rho": 1e-4,
+      "improvement_fraction": 0.01,
+      "deterministic_repeat": 1e-6
+    }
+  },
+  "solver": {
+    "name": "ipopt",
+    "max_iterations": 2000,
+    "tolerance": 1e-8,
+    "acceptable_tolerance": 1e-6,
+    "print_level": 0,
+    "expand": true
+  },
+  "seed": 0
+}

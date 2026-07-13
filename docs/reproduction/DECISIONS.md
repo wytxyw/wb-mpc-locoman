@@ -153,3 +153,31 @@
   tests and is labelled an approximate oracle, never the formal SUF
   implementation.
 - **Status:** ACCEPTED FOR PHASE 3.
+
+## D-015 — Problem 3 objective decomposition and reference weights
+
+- **Decision:** transcribe Problem 3 as the union of the tested Problem 1 and
+  Problem 2 variables/constraints. Minimize the dimensionless decomposition
+  `J = J_suf + J_tau + J_lambda`, where
+  `J_suf=-w_suf sum_k(rho_k/F0)`,
+  `J_tau=w_tau sum_k h||tau_k/tau_max||^2`, and
+  `J_lambda=w_lambda sum_k h||lambda_k/F0||^2`, with
+  `F0=m*g/4`. Save every raw and weighted contribution separately.
+- **Reference configuration:** use `w_suf=1`, `w_tau=0`, and `w_lambda=0`.
+  Since multiplication by the positive constant `1/F0` does not change the
+  optimizer, this is exactly paper Eq. (22), `maximize sum rho`. Nonzero
+  regularization remains supported only as an explicit configured deviation;
+  it is not used to select or improve the accepted reference result.
+- **Comparison metric:** predefine robustness as the sum of independently
+  recomputed fixed-trajectory Problem 2 radii on the same eight control knots.
+  Report minimum and mean radius as secondary diagnostics. NLP3 is non-worse
+  when its independent sum is at least the NLP1 independent sum minus
+  `1e-4 N`; no failed knot or run may be removed.
+- **Feasibility:** NLP1 and NLP3 use the same task, bounds, contact/friction
+  model, and Phase 2 acceptance thresholds. SUF optimization does not relax
+  any feasibility gate.
+- **API:** pass the already loaded `Problem1Options` separately from
+  `Problem3Options`. This makes the reused base-velocity, feasibility, and task
+  thresholds explicit and avoids copying them into a second configuration
+  type; it refines the earlier abbreviated three-argument planned contract.
+- **Status:** ACCEPTED FOR PHASE 4.
