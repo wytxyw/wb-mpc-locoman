@@ -24,6 +24,7 @@ SCENE_MODEL = REPO_ROOT / "sim_mujoco/models/b2_z1_scene.xml"
 
 BASE_LINK = "base_link"
 BASE_INITIAL_POS = (0.0, 0.0, 0.55)
+PHYSICS_TIMESTEP = 0.001
 # This matches B2_Z1(..., arm_joints=4) in utils/robot.py.  Pinocchio locks
 # IDs 18..20, which are joint5, joint6, and the gripper joint.
 OPTIMIZED_ARM_JOINTS = ("joint1", "joint2", "joint3", "joint4")
@@ -197,6 +198,15 @@ def add_floating_base(root: ET.Element, mass: float, com: np.ndarray, inertia: n
     worldbody.append(base)
 
 
+def configure_simulation(root: ET.Element) -> None:
+    option = root.find("option")
+    if option is None:
+        option = ET.Element("option")
+        compiler = root.find("compiler")
+        root.insert(1 if compiler is not None else 0, option)
+    option.set("timestep", f"{PHYSICS_TIMESTEP:.12g}")
+
+
 def actuator_limits(joint: ET.Element) -> tuple[float, float]:
     values = vector(joint.get("actuatorfrcrange"), size=2)
     if values[0] >= values[1]:
@@ -285,15 +295,13 @@ def build_scene(input_xml: Path = RAW_MODEL, output_xml: Path = SCENE_MODEL) -> 
     mass, com, inertia = fixed_base_composite_inertia(URDF)
     tree = ET.parse(input_xml)
     root = tree.getroot()
+    configure_simulation(root)
     add_floating_base(root, mass, com, inertia)
     lock_unoptimized_joints(root)
     joint_names = add_motors(root)
     add_standing_keyframe(root, joint_names)
 
-    try:
-        ET.indent(tree, space="  ")
-    except AttributeError:
-        pass
+    ET.indent(tree, space="  ")
     output_xml.parent.mkdir(parents=True, exist_ok=True)
     tree.write(output_xml, encoding="utf-8", xml_declaration=True)
     print(
