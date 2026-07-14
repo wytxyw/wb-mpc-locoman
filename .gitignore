@@ -12,3 +12,5 @@ codegen/sqp
 __pycache__
 .vscode
 plots
+
+results
