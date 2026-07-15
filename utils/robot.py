@@ -60,7 +60,7 @@ class B2(Robot):
 
 class B2_Z1(Robot):
     def __init__(self, reference_pose="standing_with_arm_up", arm_joints=6):
-        urdf_path = "robots/b2_z1_description/urdf/b2_z1.urdf"
+        urdf_path = "robots/b2_z1_description/urdf/b2_z1_p.urdf"
         srdf_path = "robots/b2_z1_description/srdf/b2_z1.srdf"
         lock_idx = 14 + arm_joints  # 14 is for the universe (0), base (1), and the 3 legs (2-13)
         lock_joints = range(lock_idx, 21)  # 20 is the last joint (the gripper)

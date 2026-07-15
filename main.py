@@ -34,7 +34,7 @@ swing_vel_limits = [0.1, -0.2]  # meters/second
 solver = "fatrop"  # see args.py for options
 warm_start = True
 compile_solver = False
-load_compiled_solver = None  # None or <filename> in "codegen/lib/"
+load_compiled_solver = "libsolver_function.so"  # None or <filename> in "codegen/lib/"
 
 # MPC
 mpc_loops = 200

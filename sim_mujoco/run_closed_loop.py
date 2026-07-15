@@ -20,7 +20,7 @@ MODEL_PATH = Path(__file__).resolve().parent / "models/b2_z1_scene.xml"
 
 PHYSICS_PERIOD = 0.001
 LOW_LEVEL_PERIOD = 0.002
-MPC_PERIOD = 1.0 / 80.0
+MPC_PERIOD = 1.0 / 50.0
 
 
 def activate_available_plan(
@@ -254,7 +254,7 @@ def run_simulation(args: argparse.Namespace) -> dict[str, float | int | str]:
     result: dict[str, float | int | str] = {
         "mode": args.mode,
         "sim_time": float(mj_data.time),
-        "steps": step_count,
+        "stepss": step_count,
         "low_level_updates": low_level_updates,
         "min_base_height": min_base_height,
         "mpc_solves": len(solve_times),

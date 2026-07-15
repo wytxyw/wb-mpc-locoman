@@ -4,7 +4,7 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/base_link_no_lidar.dae" />
+        <mesh filename="../meshes/base_link.obj" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -117,7 +117,7 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/FL_hip.dae" />
+        <mesh filename="../meshes/FL_hip.obj" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -170,7 +170,7 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/FL_thigh.dae" />
+        <mesh filename="../meshes/FL_thigh.obj" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -223,7 +223,7 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/FL_calf.dae" />
+        <mesh filename="../meshes/FL_calf.obj" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -291,6 +291,12 @@
       <mass value="0.126" />
       <inertia ixx="3.8E-05" ixy="0" ixz="1.1E-05" iyy="4.1E-05" iyz="0" izz="4.2E-05" />
     </inertial>
+    <visual>
+      <origin xyz="0 0 0.35" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/FL_foot.obj" />
+      </geometry>
+    </visual>
     <collision>
       <origin xyz="0 0 0" rpy="1.57 0 0" />
       <geometry>
@@ -312,7 +318,7 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/FR_hip.dae" />
+        <mesh filename="../meshes/FR_hip.obj" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -365,7 +371,7 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/FR_thigh.dae" />
+        <mesh filename="../meshes/FR_thigh.obj" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -418,7 +424,7 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/FR_calf.dae" />
+        <mesh filename="../meshes/FR_calf.obj" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -487,6 +493,12 @@
       <mass value="0.126" />
       <inertia ixx="3.8E-05" ixy="0" ixz="1.1E-05" iyy="4.1E-05" iyz="0" izz="4.2E-05" />
     </inertial>
+    <visual>
+      <origin xyz="0 0 0.35" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/FR_foot.obj" />
+      </geometry>
+    </visual>
     <collision>
       <origin xyz="0 0 0" rpy="1.57 0 0" />
       <geometry>
@@ -508,7 +520,7 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/RL_hip.dae" />
+        <mesh filename="../meshes/RL_hip.obj" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -561,7 +573,7 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/RL_thigh.dae" />
+        <mesh filename="../meshes/RL_thigh.obj" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -614,7 +626,7 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/RL_calf.dae" />
+        <mesh filename="../meshes/RL_calf.obj" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -682,6 +694,12 @@
       <mass value="0.126" />
       <inertia ixx="3.8E-05" ixy="0" ixz="1.1E-05" iyy="4.1E-05" iyz="0" izz="4.2E-05" />
     </inertial>
+    <visual>
+      <origin xyz="0 0 0.35" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/RL_foot.obj" />
+      </geometry>
+    </visual>
     <collision>
       <origin xyz="0 0 0" rpy="1.57 0 0" />
       <geometry>
@@ -703,7 +721,7 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/RR_hip.dae" />
+        <mesh filename="../meshes/RR_hip.obj" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -756,7 +774,7 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/RR_thigh.dae" />
+        <mesh filename="../meshes/RR_thigh.obj" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -809,7 +827,7 @@
     <visual>
       <origin xyz="0 0 0" rpy="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/RR_calf.dae" />
+        <mesh filename="../meshes/RR_calf.obj" />
       </geometry>
       <material name="">
         <color rgba="1 1 1 1" />
@@ -877,6 +895,12 @@
       <mass value="0.126" />
       <inertia ixx="3.8E-05" ixy="0" ixz="1.1E-05" iyy="4.1E-05" iyz="0" izz="4.2E-05" />
     </inertial>
+    <visual>
+      <origin xyz="0 0 0.35" rpy="0 0 0" />
+      <geometry>
+        <mesh filename="../meshes/RR_foot.obj" />
+      </geometry>
+    </visual>
     <collision>
       <origin xyz="0 0 0" rpy="1.57 0 0" />
       <geometry>
@@ -989,7 +1013,7 @@
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/arm_meshes/meshes/visual/z1_Link00.dae" scale="1 1 1" />
+        <mesh filename="../meshes/arm_meshes/meshes/collision/z1_Link00.STL" scale="1 1 1" />
       </geometry>
     </visual>
     <collision>
@@ -1016,7 +1040,7 @@
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/arm_meshes/meshes/visual/z1_Link01.dae" scale="1 1 1" />
+        <mesh filename="../meshes/arm_meshes/meshes/collision/z1_Link01.STL" scale="1 1 1" />
       </geometry>
     </visual>
     <inertial>
@@ -1037,7 +1061,7 @@
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/arm_meshes/meshes/visual/z1_Link02.dae" scale="1 1 1" />
+        <mesh filename="../meshes/arm_meshes/meshes/collision/z1_Link02.STL" scale="1 1 1" />
       </geometry>
     </visual>
     <collision>
@@ -1076,7 +1100,7 @@
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/arm_meshes/meshes/visual/z1_Link03.dae" scale="1 1 1" />
+        <mesh filename="../meshes/arm_meshes/meshes/collision/z1_Link03.STL" scale="1 1 1" />
       </geometry>
     </visual>
     <collision>
@@ -1109,7 +1133,7 @@
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/arm_meshes/meshes/visual/z1_Link04.dae" scale="1 1 1" />
+        <mesh filename="../meshes/arm_meshes/meshes/collision/z1_Link04.STL" scale="1 1 1" />
       </geometry>
     </visual>
     <collision>
@@ -1136,7 +1160,7 @@
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/arm_meshes/meshes/visual/z1_Link05.dae" scale="1 1 1" />
+        <mesh filename="../meshes/arm_meshes/meshes/collision/z1_Link05.STL" scale="1 1 1" />
       </geometry>
     </visual>
     <inertial>
@@ -1157,7 +1181,7 @@
     <visual>
       <origin rpy="0 0 0" xyz="0 0 0" />
       <geometry>
-        <mesh filename="../meshes/arm_meshes/meshes/visual/z1_Link06.dae" scale="1 1 1" />
+        <mesh filename="../meshes/arm_meshes/meshes/collision/z1_Link06.STL" scale="1 1 1" />
       </geometry>
     </visual>
     <collision>
@@ -1180,7 +1204,7 @@
   <link name="gripperStator">
     <visual>
       <geometry>
-        <mesh filename="../meshes/arm_meshes/meshes/visual/z1_GripperStator.dae" scale="1 1 1" />
+        <mesh filename="../meshes/arm_meshes/meshes/collision/z1_GripperStator.STL" scale="1 1 1" />
       </geometry>
     </visual>
     <!-- <collision>
@@ -1211,7 +1235,7 @@
   <link name="gripperMover">
     <visual>
       <geometry>
-        <mesh filename="../meshes/arm_meshes/meshes/visual/z1_GripperMover.dae" scale="1 1 1" />
+        <mesh filename="../meshes/arm_meshes/meshes/collision/z1_GripperMover.STL" scale="1 1 1" />
       </geometry>
     </visual>
     <!-- <collision>
@@ -1307,4 +1331,7 @@
       <mechanicalReduction>1</mechanicalReduction>
     </actuator>
   </transmission>
+  <mujoco>
+    <compiler discardvisual="false" />
+  </mujoco>
 </robot>

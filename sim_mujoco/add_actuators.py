@@ -25,6 +25,7 @@ SCENE_MODEL = REPO_ROOT / "sim_mujoco/models/b2_z1_scene.xml"
 BASE_LINK = "base_link"
 BASE_INITIAL_POS = (0.0, 0.0, 0.55)
 PHYSICS_TIMESTEP = 0.001
+MESH_PREFIX = "../../robots/b2_z1_description/meshes/"
 # This matches B2_Z1(..., arm_joints=4) in utils/robot.py.  Pinocchio locks
 # IDs 18..20, which are joint5, joint6, and the gripper joint.
 OPTIMIZED_ARM_JOINTS = ("joint1", "joint2", "joint3", "joint4")
@@ -191,8 +192,19 @@ def add_floating_base(root: ET.Element, mass: float, com: np.ndarray, inertia: n
             "name": "floor",
             "type": "plane",
             "size": "0 0 0.1",
-            "rgba": "0.2 0.25 0.3 1",
+            "material": "groundplane",
             "friction": "0.8 0.01 0.001",
+        },
+    )
+    ET.SubElement(
+        worldbody,
+        "light",
+        {
+            "pos": "0 0 2.5",
+            "dir": "0 0 -1",
+            "directional": "true",
+            "diffuse": "0.8 0.8 0.8",
+            "castshadow": "false",
         },
     )
     worldbody.append(base)
@@ -205,6 +217,91 @@ def configure_simulation(root: ET.Element) -> None:
         compiler = root.find("compiler")
         root.insert(1 if compiler is not None else 0, option)
     option.set("timestep", f"{PHYSICS_TIMESTEP:.12g}")
+
+
+def configure_rendering(root: ET.Element) -> None:
+    """Add Unitree-style lighting and separate visual meshes from collisions."""
+    root.insert(2, ET.Element("statistic", {"center": "0 0 0.3", "extent": "1.4"}))
+
+    visual = ET.Element("visual")
+    ET.SubElement(
+        visual,
+        "headlight",
+        {
+            "diffuse": "0.7 0.7 0.7",
+            "ambient": "0.35 0.35 0.35",
+            "specular": "0.1 0.1 0.1",
+        },
+    )
+    ET.SubElement(visual, "rgba", {"haze": "0.15 0.25 0.35 1"})
+    ET.SubElement(visual, "global", {"azimuth": "-130", "elevation": "-20"})
+    root.insert(3, visual)
+
+    asset = root.find("asset")
+    if asset is None:
+        asset = ET.Element("asset")
+        root.insert(4, asset)
+    ET.SubElement(
+        asset,
+        "texture",
+        {
+            "type": "skybox",
+            "builtin": "gradient",
+            "rgb1": "0.3 0.5 0.7",
+            "rgb2": "0.05 0.08 0.12",
+            "width": "512",
+            "height": "3072",
+        },
+    )
+    ET.SubElement(
+        asset,
+        "texture",
+        {
+            "type": "2d",
+            "name": "groundplane",
+            "builtin": "checker",
+            "mark": "edge",
+            "rgb1": "0.25 0.35 0.45",
+            "rgb2": "0.12 0.2 0.28",
+            "markrgb": "0.8 0.8 0.8",
+            "width": "300",
+            "height": "300",
+        },
+    )
+    ET.SubElement(
+        asset,
+        "material",
+        {
+            "name": "groundplane",
+            "texture": "groundplane",
+            "texuniform": "true",
+            "texrepeat": "5 5",
+            # Reflections of foot meshes can flicker on the first viewer frame.
+            "reflectance": "0",
+        },
+    )
+
+    for mesh in asset.findall("mesh"):
+        filename = mesh.get("file", "")
+        if filename.startswith("../meshes/"):
+            mesh.set("file", MESH_PREFIX + filename.removeprefix("../meshes/"))
+
+    for geom in root.findall(".//geom"):
+        if geom.get("type") == "mesh":
+            mesh_name = geom.get("mesh", "")
+            geom.set("group", "1")
+            geom.set("contype", "0")
+            geom.set("conaffinity", "0")
+            geom.set("density", "0")
+            if "foot" in mesh_name.lower():
+                geom.set("rgba", "0.15 0.15 0.15 1")
+            elif mesh_name.startswith("z1_"):
+                geom.set("rgba", "0.22 0.25 0.28 1")
+            else:
+                geom.set("rgba", "0.7 0.72 0.75 1")
+        elif geom.get("contype") != "0" or geom.get("conaffinity") != "0":
+            geom.set("group", "3")
+            geom.set("rgba", "0.45 0.5 0.55 0.35")
 
 
 def actuator_limits(joint: ET.Element) -> tuple[float, float]:
@@ -296,6 +393,7 @@ def build_scene(input_xml: Path = RAW_MODEL, output_xml: Path = SCENE_MODEL) -> 
     tree = ET.parse(input_xml)
     root = tree.getroot()
     configure_simulation(root)
+    configure_rendering(root)
     add_floating_base(root, mass, com, inertia)
     lock_unoptimized_joints(root)
     joint_names = add_motors(root)

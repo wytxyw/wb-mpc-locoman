@@ -63,6 +63,25 @@ class MujocoSimulationTest(unittest.TestCase):
         )
         np.testing.assert_allclose(self.model.actuator_gear[:, 0], 1.0)
 
+    def test_visual_assets_and_scene_lighting(self) -> None:
+        mesh_geoms = [
+            geom_id
+            for geom_id in range(self.model.ngeom)
+            if self.model.geom_type[geom_id] == mujoco.mjtGeom.mjGEOM_MESH
+        ]
+        self.assertEqual(self.model.nmesh, 26)
+        self.assertEqual(len(mesh_geoms), 26)
+        self.assertTrue(all(self.model.geom_group[geom_id] == 1 for geom_id in mesh_geoms))
+        self.assertTrue(all(self.model.geom_contype[geom_id] == 0 for geom_id in mesh_geoms))
+        self.assertEqual(self.model.ntex, 2)
+        self.assertEqual(self.model.nmat, 1)
+        self.assertEqual(self.model.nlight, 1)
+
+        floor_id = mujoco.mj_name2id(
+            self.model, mujoco.mjtObj.mjOBJ_GEOM, "floor"
+        )
+        self.assertGreaterEqual(self.model.geom_matid[floor_id], 0)
+
     def test_state_round_trip_and_velocity_frames(self) -> None:
         q = self.robot.q0.copy()
         q[3:7] = np.array([0.2, -0.3, 0.1, 0.9])
