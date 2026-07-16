@@ -1,105 +1,202 @@
-# sim_mujoco/mpc_runtime.py
-
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import dataclass
+from pathlib import Path
 import time
 
+import casadi as ca
 import numpy as np
-import pinocchio as pin
 
 from args import DYN_ARGS, SOLVER_ARGS
 from optimization import make_ocp
-from utils.robot import B2_Z1
 
 
 @dataclass
 class MPCPlan:
     measurement_time: float
     available_time: float
-
     dts: np.ndarray
     q: np.ndarray
     v: np.ndarray
     a: np.ndarray
     forces: np.ndarray
     tau: np.ndarray
-
-    solve_time: float = 0.0
+    solve_time: float
+    constraint_violation: float
 
 
 class WBMPCController:
-    def __init__(self) -> None:
-        self.robot = B2_Z1(
-            reference_pose="standing_with_arm_up",
-            arm_joints=4,
-        )
-        self.robot.set_gait_sequence("trot", 0.8)
-        pin.computeAllTerms(
-            self.robot.model,
-            self.robot.data,
-            self.robot.q0,
-            np.zeros(self.robot.model.nv),
-        )
-        if not np.isfinite(self.robot.data.mass[0]) or self.robot.data.mass[0] <= 0.0:
-            raise RuntimeError("Pinocchio failed to initialize the robot mass")
+    """Thin runtime wrapper around the original repository OCP classes."""
+
+    def __init__(
+        self,
+        robot,
+        dynamics: str,
+        base_vel_des: np.ndarray,
+        arm_vel_des: np.ndarray,
+        arm_force_des: np.ndarray,
+        nodes: int,
+        tau_nodes: int,
+        dt_min: float,
+        dt_max: float,
+        swing_height: float,
+        swing_vel_limits: list[float],
+        solver: str,
+        warm_start: bool,
+        compile_solver: bool = False,
+        load_compiled_solver: str | None = None,
+        plan_nodes: int = 3,
+    ) -> None:
+        self.robot = robot
+        self.solver = solver
+        self.plan_nodes = min(plan_nodes, nodes - 1)
+
+        if load_compiled_solver is not None:
+            assert solver == "fatrop", "Compiled loading is supported for Fatrop"
 
         self.ocp = make_ocp(
-            dynamics="whole_body_rnea",
-            dyn_args=DYN_ARGS["whole_body_rnea"],
-            robot=self.robot,
-            nodes=14,
-            tau_nodes=3,
-            warm_start=True,
+            dynamics=dynamics,
+            dyn_args=DYN_ARGS[dynamics],
+            robot=robot,
+            nodes=nodes,
+            tau_nodes=tau_nodes,
+            warm_start=warm_start,
         )
-
-        self.ocp.set_time_params(
-            dt_min=0.015,
-            dt_max=0.08,
-        )
-        self.ocp.set_swing_params(
-            swing_height=0.07,
-            swing_vel_limits=[0.1, -0.2],
-        )
-
-        self.base_vel_des = np.zeros(6)
-        self.arm_vel_des = np.zeros(3)
-        self.arm_force_des = np.zeros(3)
-
+        self.ocp.set_time_params(dt_min, dt_max)
+        self.ocp.set_swing_params(swing_height, swing_vel_limits)
         self.ocp.set_tracking_targets(
-            self.base_vel_des,
-            self.arm_vel_des,
-            self.arm_force_des,
+            base_vel_des,
+            arm_vel_des,
+            arm_force_des,
         )
 
-        solver_args = {
-            "opts": {
-                **SOLVER_ARGS["fatrop"]["opts"],
-                "print_time": False,
-            }
-        }
-        self.ocp.init_solver("fatrop", solver_args)
+        solver_args = deepcopy(SOLVER_ARGS[solver])
+        if solver in ("fatrop", "ipopt"):
+            solver_args["opts"]["print_time"] = False
 
-        self.solver_function = self.ocp.solver_function
+        self.ocp.init_solver(solver, solver_args)
 
-    def set_targets(
+        if compile_solver:
+            self.ocp.compile_solver()
+
+        self.solver_function = None
+        if solver in ("fatrop", "ipopt"):
+            if load_compiled_solver is None:
+                self.solver_function = self.ocp.solver_function
+            else:
+                library = Path(load_compiled_solver)
+                if not library.is_absolute():
+                    repo_root = Path(__file__).resolve().parents[1]
+                    library = repo_root / "codegen" / "lib" / library
+                self.solver_function = ca.external(
+                    "solver_function",
+                    str(library),
+                )
+
+    def set_tracking_targets(
         self,
-        base_velocity: np.ndarray,
-        arm_velocity: np.ndarray,
-        arm_force: np.ndarray,
+        base_vel_des: np.ndarray,
+        arm_vel_des: np.ndarray,
+        arm_force_des: np.ndarray,
     ) -> None:
-        targets = (
-            ("base_velocity", base_velocity, (6,)),
-            ("arm_velocity", arm_velocity, (3,)),
-            ("arm_force", arm_force, (3,)),
+        self.ocp.set_tracking_targets(
+            base_vel_des,
+            arm_vel_des,
+            arm_force_des,
         )
-        values = []
-        for name, target, shape in targets:
-            value = np.asarray(target, dtype=float)
-            if value.shape != shape or not np.all(np.isfinite(value)):
-                raise ValueError(f"{name} must have shape {shape} and finite values")
-            values.append(value.copy())
-        self.base_vel_des, self.arm_vel_des, self.arm_force_des = values
+
+    def _clear_retracted_solution(self) -> None:
+        for name in ("q_sol", "v_sol", "a_sol", "forces_sol", "tau_sol"):
+            values = getattr(self.ocp, name, None)
+            if values is not None:
+                values.clear()
+
+    def _solve_function(self) -> float:
+        params = self.ocp.get_solver_params()
+        solution = self.solver_function(*params)
+        if isinstance(solution, (tuple, list)):
+            solution = solution[0]
+        solution = np.asarray(solution).reshape(-1)
+
+        stacked_params = self.ocp.opti.value(self.ocp.opti.p)
+        g, lbg, ubg = self.ocp.g_data(solution, stacked_params)
+        violation = self.ocp.constr_viol_norm_inf(g, lbg, ubg)
+
+        # retract_all=False stores DX_prev and U_prev for warm starting without
+        # accumulating a complete visualization trajectory on every MPC call.
+        self.ocp.retract_stacked_sol(solution, retract_all=False)
+        return float(violation)
+
+    def _solve_osqp(self) -> float:
+        self.ocp.solve(retract_all=False)
+        return float(self.ocp.constr_viol)
+
+    def _set_solution_as_initial(self) -> None:
+        """Expose DX_prev/U_prev to CasADi for evaluating symbolic node data."""
+
+        for variable, value in zip(self.ocp.DX_opt, self.ocp.DX_prev):
+            self.ocp.opti.set_initial(variable, value)
+        for variable, value in zip(self.ocp.U_opt, self.ocp.U_prev):
+            self.ocp.opti.set_initial(variable, value)
+
+    def _value(self, expression) -> np.ndarray:
+        return np.asarray(
+            self.ocp.opti.value(expression, self.ocp.opti.initial())
+        ).reshape(-1)
+
+    def _extract_plan(self) -> tuple[np.ndarray, ...]:
+        """Recover the first few physical nodes for the low-level controller."""
+
+        self._set_solution_as_initial()
+        q_plan, v_plan, a_plan, force_plan, tau_plan = [], [], [], [], []
+
+        for node in range(self.plan_nodes):
+            q = self._value(self.ocp.get_q(node))
+            v = self._value(self.ocp.get_v(node))
+            forces = self._value(self.ocp.get_forces(node))
+
+            if hasattr(self.ocp, "get_a"):
+                a = self._value(self.ocp.get_a(node))
+            else:
+                # Centroidal-velocity formulation: recover joint acceleration
+                # from neighboring velocity nodes, then use its base dynamics.
+                dt = float(self.ocp.opti.value(self.ocp.dts[node]))
+                v_next = self._value(self.ocp.get_v(node + 1))
+                a = (v_next - v) / dt
+                a_base = self.ocp.dyn.base_acc_dynamics()(
+                    q, v, a[6:], forces
+                )
+                a = np.concatenate((np.asarray(a_base).reshape(-1), a[6:]))
+
+            # Torque-input formulations expose tau directly. Acceleration and
+            # centroidal formulations recover it from inverse dynamics.
+            tau = np.array([])
+            if hasattr(self.ocp, "get_tau"):
+                tau = self._value(self.ocp.get_tau(node))
+            if tau.size != self.robot.nj:
+                tau = self.ocp.dyn.rnea_dynamics()(q, v, a, forces)
+                tau = np.asarray(tau).reshape(-1)[6:]
+
+            q_plan.append(q)
+            v_plan.append(v)
+            a_plan.append(a)
+            force_plan.append(forces)
+            tau_plan.append(tau)
+
+        dts = np.array([
+            float(self.ocp.opti.value(dt))
+            for dt in self.ocp.dts[:self.plan_nodes]
+        ])
+
+        return (
+            dts,
+            np.stack(q_plan),
+            np.stack(v_plan),
+            np.stack(a_plan),
+            np.stack(force_plan),
+            np.stack(tau_plan),
+        )
 
     def solve(
         self,
@@ -107,119 +204,29 @@ class WBMPCController:
         v: np.ndarray,
         measurement_time: float,
     ) -> MPCPlan:
-        q = np.asarray(q, dtype=float)
-        v = np.asarray(v, dtype=float)
-        if q.shape != (self.robot.nq,) or v.shape != (self.robot.nv,):
-            raise ValueError(
-                f"Expected q/v shapes {(self.robot.nq,)}/{(self.robot.nv,)}, "
-                f"got {q.shape}/{v.shape}"
-            )
-        if not np.all(np.isfinite(q)) or not np.all(np.isfinite(v)):
-            raise ValueError("MPC state contains NaN or Inf")
-        if not np.isfinite(measurement_time):
-            raise ValueError("measurement_time must be finite")
+        """Solve one MPC problem from a measured MuJoCo state."""
 
-        solve_start = time.perf_counter()
-        x_init = np.concatenate((q, v))
+        self.ocp.update_params(np.concatenate((q, v)), measurement_time)
+        self._clear_retracted_solution()
 
-        self.ocp.set_tracking_targets(
-            self.base_vel_des,
-            self.arm_vel_des,
-            self.arm_force_des,
-        )
+        start = time.perf_counter()
+        if self.solver in ("fatrop", "ipopt"):
+            constraint_violation = self._solve_function()
+        else:
+            constraint_violation = self._solve_osqp()
+        solve_time = time.perf_counter() - start
 
-        # 更新初始状态、gait schedule 和 warm start
-        self.ocp.update_params(
-            x_init,
-            measurement_time,
-        )
-
-        solver_params = self.ocp.get_solver_params()
-        raw_solution = self.solver_function(*solver_params)
-
-        if isinstance(raw_solution, (tuple, list)):
-            if len(raw_solution) != 1:
-                raise RuntimeError(f"Unexpected solver output count: {len(raw_solution)}")
-            raw_solution = raw_solution[0]
-
-        sol_x = np.asarray(raw_solution).reshape(-1)
-        expected_size = int(self.ocp.opti.x.numel())
-        if sol_x.size != expected_size:
-            raise RuntimeError(
-                f"Solver returned {sol_x.size} variables, expected {expected_size}"
-            )
-        if not np.all(np.isfinite(sol_x)):
-            raise FloatingPointError("MPC solver returned NaN or Inf")
-
-        # 清除仅用于可视化/日志的累计列表。
-        # DX_prev、U_prev 不清除，因为它们用于 warm start。
-        self.ocp.q_sol.clear()
-        self.ocp.v_sol.clear()
-        self.ocp.a_sol.clear()
-        self.ocp.forces_sol.clear()
-        self.ocp.tau_sol.clear()
-
-        self.ocp.retract_stacked_sol(
-            sol_x,
-            retract_all=True,
-        )
-
-        dts = np.array([
-            float(self.ocp.opti.value(dt))
-            for dt in self.ocp.dts
-        ])
-
-        num_control_nodes = self.ocp.tau_nodes
-        fields = {
-            "q": self.ocp.q_sol,
-            "v": self.ocp.v_sol,
-            "a": self.ocp.a_sol,
-            "forces": self.ocp.forces_sol,
-            "tau": self.ocp.tau_sol,
-        }
-        for name, values in fields.items():
-            if len(values) < num_control_nodes:
-                raise RuntimeError(
-                    f"Retracted {name} has {len(values)} nodes, "
-                    f"expected at least {num_control_nodes}"
-                )
-
-        arrays = {
-            name: np.stack([
-                np.asarray(value, dtype=float).reshape(-1)
-                for value in values[:num_control_nodes]
-            ])
-            for name, values in fields.items()
-        }
-        expected_shapes = {
-            "q": (num_control_nodes, self.robot.nq),
-            "v": (num_control_nodes, self.robot.nv),
-            "a": (num_control_nodes, self.robot.nv),
-            "forces": (num_control_nodes, self.robot.nf),
-            "tau": (num_control_nodes, self.robot.nj),
-        }
-        invalid_shapes = {
-            name: value.shape
-            for name, value in arrays.items()
-            if value.shape != expected_shapes[name]
-        }
-        if invalid_shapes:
-            raise RuntimeError(f"Retracted MPC plan has invalid shapes: {invalid_shapes}")
-        if not np.all(np.isfinite(dts[:num_control_nodes])) or np.any(
-            dts[:num_control_nodes] <= 0.0
-        ) or not all(
-            np.all(np.isfinite(value)) for value in arrays.values()
-        ):
-            raise FloatingPointError("Retracted MPC plan contains invalid values")
+        dts, q_plan, v_plan, a_plan, forces, tau = self._extract_plan()
 
         return MPCPlan(
             measurement_time=measurement_time,
             available_time=measurement_time,
-            dts=dts[:num_control_nodes],
-            q=arrays["q"],
-            v=arrays["v"],
-            a=arrays["a"],
-            forces=arrays["forces"],
-            tau=arrays["tau"],
-            solve_time=time.perf_counter() - solve_start,
+            dts=dts,
+            q=q_plan,
+            v=v_plan,
+            a=a_plan,
+            forces=forces,
+            tau=tau,
+            solve_time=solve_time,
+            constraint_violation=constraint_violation,
         )
