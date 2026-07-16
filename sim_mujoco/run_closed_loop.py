@@ -46,20 +46,37 @@ swing_vel_limits = [0.1, -0.2]  # meters/second
 solver = "fatrop"  # "fatrop", "ipopt" or "osqp"
 warm_start = True
 compile_solver = False
-load_compiled_solver = "libsolver_function.so"  # e.g. "libsolver_function.so" in codegen/lib/
+load_compiled_solver = "libsolver_function.so"  # file in codegen/lib/
+
+# Constraint diagnostics add a second evaluation of all NLP constraints.
+# Use 0 for timing benchmarks, 10 to check every tenth result, or 1 for every solve.
+constraint_check_period = 0
 
 # MPC
-mpc_period = 1.0 / 10.0  # seconds; paper experiments used 80 Hz
+mpc_period = 1.0 / 50.0  # paper hardware loop used 80 Hz
 mpc_loops = 200
 plan_nodes = 3           # nodes sent to the low-level interpolator
 
-# MuJoCo
+# MPC execution
+# "blocking": optimizer runs in the simulation/control thread.
+# "threaded": one sequential solver worker; waiting requests keep only newest state.
+mpc_execution = "threaded"
+timing_warmup_solves = 10  # exclude cold-start solves from summary statistics
+
+# MuJoCo and control loops
 model_path = Path(__file__).resolve().parent / "models/b2_z1_scene.xml"
-physics_period = 0.001   # 1 kHz
-low_level_period = 0.002 # 500 Hz
-control_mode = "mpc"     # "mpc" or nominal joint-space "pd"
-delay_mode = "none"      # "none" or "measured"
+physics_period = 0.001    # 1 kHz simulation
+low_level_period = 0.002  # 500 Hz torque control
+control_mode = "mpc"      # "mpc" or nominal joint-space "pd"
+
+# Pace simulation time to wall time. Keep True for latency/deadline experiments.
+# Set False only for faster-than-real-time algorithmic regression tests.
+realtime = True
+
+# Visualization
 viewer = True
+render_period = 1.0 / 30.0
+viewer_state_only = True
 
 # Low-level feedback gains
 # Joint order: 12 leg joints followed by 4 arm joints.
@@ -77,7 +94,7 @@ force_duration = 0.05  # seconds
 
 # Debug
 log_period = 0.5
-plot = True  # plot joint positions, velocities, torques and solve time
+plot = False
 
 
 # =============================================================================
@@ -113,6 +130,7 @@ def main() -> None:
             compile_solver=compile_solver,
             load_compiled_solver=load_compiled_solver,
             plan_nodes=plan_nodes,
+            constraint_check_period=constraint_check_period,
         )
 
     kp, kd = (kp_mpc, kd_mpc) if control_mode == "mpc" else (kp_pd, kd_pd)
@@ -128,19 +146,29 @@ def main() -> None:
         mpc_loops=mpc_loops,
         kp=kp,
         kd=kd,
-        delay_mode=delay_mode,
+        mpc_execution=mpc_execution,
+        realtime=realtime,
         viewer_enabled=viewer,
+        render_period=render_period,
+        viewer_state_only=viewer_state_only,
         disturbance=disturbance,
         disturbance_time=disturbance_time,
         kick_velocity=kick_velocity,
         force_y=force_y,
         force_duration=force_duration,
         log_period=log_period,
+        timing_warmup_solves=timing_warmup_solves,
     )
 
     if plot:
         joint_names = [str(name) for name in robot.model.names[2:]]
-        plot_simulation(log, joint_names)
+        plot_simulation(
+            log,
+            joint_names,
+            mpc_period=mpc_period,
+            low_level_period=low_level_period,
+            physics_period=physics_period,
+        )
 
 
 if __name__ == "__main__":
