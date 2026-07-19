@@ -3,6 +3,7 @@ from .ocp_centroidal_acc import OCPCentroidalAcc
 from .ocp_whole_body_acc import OCPWholeBodyAcc
 from .ocp_whole_body_aba import OCPWholeBodyABA
 from .ocp_whole_body_rnea import OCPWholeBodyRNEA
+from .ocp_whole_body_rnea_suf import OCPWholeBodyRNEASUF
 
 
 def make_ocp(dynamics, dyn_args, **kwargs):
@@ -12,6 +13,7 @@ def make_ocp(dynamics, dyn_args, **kwargs):
         "whole_body_acc": OCPWholeBodyAcc,
         "whole_body_aba": OCPWholeBodyABA,
         "whole_body_rnea": OCPWholeBodyRNEA,
+        "whole_body_rnea_suf": OCPWholeBodyRNEASUF,
     }
 
     if dynamics not in ocp_classes:

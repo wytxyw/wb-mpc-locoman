@@ -23,7 +23,7 @@ from utils.robot import B2_Z1
 
 # Robot params
 robot = B2_Z1(reference_pose="standing_with_arm_up", arm_joints=4)
-dynamics = "whole_body_rnea"  # see args.py for options
+dynamics = "whole_body_rnea_suf"  # see args.py for options
 
 # Tracking targets
 base_vel_des = np.array([0.1, 0, 0, 0, 0, 0])  # linear + angular velocity
@@ -46,7 +46,7 @@ swing_vel_limits = [0.1, -0.2]  # meters/second
 solver = "fatrop"  # "fatrop", "ipopt" or "osqp"
 warm_start = True
 compile_solver = False
-load_compiled_solver = "libsolver_function.so"  # file in codegen/lib/
+load_compiled_solver = None  # file in codegen/lib/
 
 # Constraint diagnostics add a second evaluation of all NLP constraints.
 # Use 0 for timing benchmarks, 10 to check every tenth result, or 1 for every solve.

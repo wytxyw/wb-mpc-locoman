@@ -12,6 +12,17 @@ DYN_ARGS = {
     "whole_body_rnea": {
         "include_acc": True,  # whether to include accelerations in the input (necessary for Fatrop due to structure detection!)
     },
+    "whole_body_rnea_suf": {
+        "include_acc": True,
+        "suf_nodes": 2,
+        "suf_weight": 1.0,
+        "suf_min": 0.0,
+        "suf_slack_weight": 1e4,
+        "suf_mu": 0.7,
+        "suf_friction_sides": 4,
+        "suf_torque_margin": 0.0,
+        "suf_friction_margin": 0.0,
+    },
     "whole_body_aba": {}  # the input just contains joint torques
 }
 
