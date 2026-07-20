@@ -45,6 +45,7 @@ class OCP:
         self.forces_sol = []
 
     def setup_problem(self):
+        self.constraint_groups = []
         self.setup_variables()
         self.setup_parameters()
         self.setup_targets()
@@ -119,7 +120,9 @@ class OCP:
         The dynamics constraints are implemented in the subclasses.
         """
         # Initial state
+        start = self.opti.g.numel()
         self.opti.subject_to(self.DX_opt[0] == [0] * self.ndx_opt)
+        self.record_constraint_group("state integration", start)
 
         if self.arm_ee_frame:
             # Compute global velocity target for arm end-effector
@@ -157,6 +160,7 @@ class OCP:
 
                 # Contact: Coulomb cone or its inner regular-pyramid model.
                 if self.friction_model == "coulomb":
+                    start = self.opti.g.numel()
                     f_normal = f_e[2]
                     f_tangent_square = f_e[0]**2 + f_e[1]**2
                     self.opti.subject_to(in_contact * f_normal >= 0)
@@ -164,12 +168,17 @@ class OCP:
                         in_contact * self.friction_mu**2 * f_normal**2
                         >= in_contact * f_tangent_square
                     )
+                    self.record_constraint_group("nominal friction cone", start)
                 else:
+                    start = self.opti.g.numel()
                     for row in self.friction_pyramid_rows():
                         self.opti.subject_to(in_contact * (row @ f_e) <= 0)
+                    self.record_constraint_group("nominal friction cone", start)
 
                 # Swing: Zero force
+                start = self.opti.g.numel()
                 self.opti.subject_to((1 - in_contact) * f_e == [0] * 3)
+                self.record_constraint_group("swing force zero", start)
 
                 if i == 0 and type(self.dyn) != DynamicsCentroidalVel:
                     # First step: No velocity constraints, since they would over-constrain the initial state
@@ -179,7 +188,9 @@ class OCP:
                 # Contact: Zero xy-velocity
                 vel = self.dyn.get_frame_velocity(frame_id)(q, v)
                 vel_xy = vel[:2]
+                start = self.opti.g.numel()
                 self.opti.subject_to(in_contact * vel_xy == [0] * 2)
+                self.record_constraint_group("stance velocity", start)
 
                 # Contact: Zero z-velocity / Swing: Spline z-velocity
                 vel_z = vel[2]
@@ -191,7 +202,9 @@ class OCP:
                     v_touchdown=self.swing_vel_limits[1]    
                 )
                 vel_diff = vel_z - vel_z_des
+                start = self.opti.g.numel()
                 self.opti.subject_to(in_contact * vel_z + (1 - in_contact) * vel_diff == 0)
+                self.record_constraint_group(("foot z velocity", idx, i), start)
 
             # Warm start: Use n_contacts from gait sequence for u_des
             self.opti.set_value(self.n_contacts, self.gait_sequence.n_contacts)
@@ -202,7 +215,9 @@ class OCP:
             # Arm end-effector force
             if self.arm_ee_frame:
                 f_e = forces[3*self.n_feet:]
+                start = self.opti.g.numel()
                 self.opti.subject_to(f_e == self.arm_force_des)
+                self.record_constraint_group("arm force", start)
 
             if i == 0 and type(self.dyn) != DynamicsCentroidalVel:
                 # First step: No velocity constraints, since they would over-constrain the initial state
@@ -214,7 +229,9 @@ class OCP:
                 vel = self.dyn.get_frame_velocity(self.arm_ee_frame)(q, v)
                 vel_lin = vel[:3]
                 vel_diff = vel_lin - arm_vel_des_global  # global!
+                start = self.opti.g.numel()
                 self.opti.subject_to(vel_diff == [0] * 3)
+                self.record_constraint_group("arm velocity", start)
 
             # Joint limits
             pos_min = self.robot.joint_pos_min
@@ -223,8 +240,10 @@ class OCP:
             vel_max = self.robot.joint_vel_max
             q_j = q[7:]  # skip base quaternion
             v_j = v[6:]  # skip base angular velocity
+            start = self.opti.g.numel()
             self.opti.subject_to(self.opti.bounded(pos_min, q_j, pos_max))
             self.opti.subject_to(self.opti.bounded(vel_min, v_j, vel_max))
+            self.record_constraint_group("joint position/velocity bounds", start)
 
         # Warm start
         self.opti.set_initial(self.DX_opt[self.nodes], np.zeros(self.ndx_opt))
@@ -233,6 +252,32 @@ class OCP:
         self.DX_prev = None
         self.U_prev = None
         self.lam_g = None
+
+    def record_constraint_group(self, name, start):
+        """Record compact slices for diagnostics without changing constraints."""
+        stop = self.opti.g.numel()
+        if stop > start:
+            self.constraint_groups.append((name, start, stop))
+
+    def constraint_violation_groups(self, sol_x, params):
+        g, lbg, ubg = self.g_data(sol_x, params)
+        g = np.array(g).reshape(-1)
+        lbg = np.array(lbg).reshape(-1)
+        ubg = np.array(ubg).reshape(-1)
+        violation = np.maximum(np.maximum(lbg - g, g - ubg), 0)
+
+        groups = {}
+        covered = np.zeros(violation.size, dtype=bool)
+        for name, start, stop in self.constraint_groups:
+            if isinstance(name, tuple) and name[0] == "foot z velocity":
+                _, foot, node = name
+                contacts = np.array(self.opti.value(self.contact_schedule))
+                name = "stance velocity" if contacts[foot, node] else "swing velocity"
+            groups[name] = max(groups.get(name, 0.0), np.max(violation[start:stop]))
+            covered[start:stop] = True
+        if np.any(~covered):
+            groups["unclassified"] = np.max(violation[~covered])
+        return groups
 
     def setup_dynamics_constraints(self, i):
         pass
@@ -305,6 +350,7 @@ class OCP:
         """
         Update state and gait sequence params.
         """
+        self.t_current = t_current
         self.update_initial_state(x_init)
         self.update_gait_sequence(t_current)
         if self.warm_start:

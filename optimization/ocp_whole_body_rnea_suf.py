@@ -3,6 +3,7 @@ import numpy as np
 import casadi as ca
 import pinocchio as pin
 import pinocchio.casadi as cpin
+from scipy.optimize import linprog
 
 from .ocp_whole_body_rnea import OCPWholeBodyRNEA
 
@@ -21,6 +22,8 @@ class OCPWholeBodyRNEASUF(OCPWholeBodyRNEA):
         suf_slack_weight=1e4,
         suf_torque_margin=0.0,
         suf_friction_margin=0.0,
+        suf_response_bound="soc_squared",
+        suf_radius_scale=100.0,
     ):
         super().__init__(robot, nodes, tau_nodes, warm_start, include_acc)
 
@@ -32,6 +35,10 @@ class OCPWholeBodyRNEASUF(OCPWholeBodyRNEA):
         self.suf_min = suf_min
         self.suf_slack_weight = suf_slack_weight
         self.suf_friction_margin = suf_friction_margin
+        if suf_response_bound not in ("soc_squared", "box_inner"):
+            raise ValueError("suf_response_bound must be 'soc_squared' or 'box_inner'")
+        self.suf_response_bound = suf_response_bound
+        self.suf_radius_scale = suf_radius_scale
 
         torque_margin = np.asarray(suf_torque_margin)
         if torque_margin.ndim == 0:
@@ -155,9 +162,9 @@ class OCPWholeBodyRNEASUF(OCPWholeBodyRNEA):
 
             if i < self.suf_nodes:
                 rho, K_lambda, slack = self.get_suf_variables(i)
-                obj -= self.suf_weight * rho
-                obj += self.suf_slack_weight * slack**2
-                obj += 1e-8 * ca.sumsqr(K_lambda)
+                obj -= self.suf_weight * rho / self.suf_radius_scale
+                obj += self.suf_slack_weight * (slack / self.suf_radius_scale)**2
+                obj += 1e-8 * ca.sumsqr(K_lambda / (9.81 * self.mass))
 
         # Final state
         dx = self.DX_opt[self.nodes]
@@ -183,9 +190,13 @@ class OCPWholeBodyRNEASUF(OCPWholeBodyRNEA):
         self.opti.set_initial(K_lambda, 0)
         self.opti.set_initial(slack, self.suf_min)
 
+        start = self.opti.g.numel()
         self.opti.subject_to(rho >= 0)
+        self.record_constraint_group("rho >= 0", start)
+        start = self.opti.g.numel()
         self.opti.subject_to(slack >= 0)
         self.opti.subject_to(rho + slack >= self.suf_min)
+        self.record_constraint_group("SUF minimum-radius/slack", start)
 
         # Mask swing-foot recourse instead of imposing parameter-multiplied
         # equalities. The latter adds 9 structural equalities per foot and can
@@ -200,15 +211,21 @@ class OCPWholeBodyRNEASUF(OCPWholeBodyRNEA):
         J_d = self.disturbance_jacobian(q)
 
         # Floating-base balance for every disturbance direction
+        start = self.opti.g.numel()
         self.opti.subject_to(J_s.T[:6, :] @ K_active + J_d.T[:6, :] * rho == 0)
+        self.record_constraint_group("SUF base equality", start)
 
         # Joint response after eliminating K_tau
         K_tau = -J_s.T[6:, :] @ K_active - J_d.T[6:, :] * rho
         tau_max = self.robot.joint_torque_max - self.suf_torque_margin
 
         for j in range(self.nj):
-            self._subject_to_ball_row(K_tau[j, :], tau_max[j] - tau[j])
-            self._subject_to_ball_row(K_tau[j, :], tau_max[j] + tau[j])
+            self._subject_to_ball_row(
+                K_tau[j, :], tau_max[j] - tau[j], "SUF torque upper side"
+            )
+            self._subject_to_ball_row(
+                K_tau[j, :], tau_max[j] + tau[j], "SUF torque lower side"
+            )
 
         for j in range(self.n_feet):
             force = foot_forces[3*j:3*j+3]
@@ -225,11 +242,17 @@ class OCPWholeBodyRNEASUF(OCPWholeBodyRNEA):
                     - in_contact * self.suf_friction_margin
                     + (1 - in_contact)
                 )
-                self._subject_to_ball_row(row @ K_foot, margin)
+                self._subject_to_ball_row(row @ K_foot, margin, "SUF friction")
 
-    def _subject_to_ball_row(self, response, margin):
+    def _subject_to_ball_row(self, response, margin, group):
+        start = self.opti.g.numel()
         self.opti.subject_to(margin >= 0)
-        self.opti.subject_to(ca.sumsqr(response) <= margin**2)
+        if self.suf_response_bound == "soc_squared":
+            self.opti.subject_to(ca.sumsqr(response) <= margin**2)
+        else:
+            bound = margin / np.sqrt(response.numel())
+            self.opti.subject_to(self.opti.bounded(-bound, response, bound))
+        self.record_constraint_group(group, start)
 
     def get_tau(self, i):
         if i >= self.tau_nodes:
@@ -237,11 +260,138 @@ class OCPWholeBodyRNEASUF(OCPWholeBodyRNEA):
         return self.U_opt[i][self.tau_idx:self.tau_idx+self.nj]
 
     def get_suf_variables(self, i):
+        return self.get_rho(i), self.get_K_lambda(i), self.get_suf_slack(i)
+
+    def get_rho(self, i):
         u_suf = self.U_opt[i][self.suf_idx[i]:]
-        rho = u_suf[0]
-        K_lambda = ca.reshape(u_suf[1:1+self.nk_suf], 3 * self.n_feet, 3)
-        slack = u_suf[-1]
-        return rho, K_lambda, slack
+        return u_suf[0]
+
+    def get_K_lambda(self, i):
+        u_suf = self.U_opt[i][self.suf_idx[i]:]
+        return ca.reshape(u_suf[1:1+self.nk_suf], 3 * self.n_feet, 3)
+
+    def get_suf_slack(self, i):
+        return self.U_opt[i][-1]
+
+    def print_layout(self):
+        print("SUF variable layout:")
+        for i in range(self.nodes):
+            parts = {
+                "a": (0, self.na_opt),
+                "forces": (self.f_idx, self.nf),
+                "tau": (self.tau_idx, self.nj if i < self.tau_nodes else 0),
+                "rho": (self.suf_idx[i], 1 if i < self.suf_nodes else 0),
+                "K_lambda": (self.suf_idx[i] + 1, self.nk_suf if i < self.suf_nodes else 0),
+                "slack": (self.nu_opt[i] - 1, 1 if i < self.suf_nodes else 0),
+            }
+            assert self.get_forces(i).numel() == self.nf
+            assert self.get_tau(i).numel() == self.nj
+            if i < self.suf_nodes:
+                assert self.get_rho(i).numel() == 1
+                assert self.get_K_lambda(i).shape == (3 * self.n_feet, 3)
+            print(" node", i, "nu=", self.nu_opt[i], "tau=", i < self.tau_nodes,
+                  "suf=", i < self.suf_nodes, parts)
+
+    def embed_nominal_stacked(self, nominal_x):
+        """Insert rho=K=0 into an interleaved baseline RNEA candidate."""
+        nominal_x = np.array(nominal_x).reshape(-1)
+        embedded = []
+        idx = 0
+        for i in range(self.nodes):
+            size = self.ndx_opt + self.nu_rnea[i]
+            stage = nominal_x[idx:idx+size]
+            if stage.size != size:
+                raise ValueError("nominal stacked solution has the wrong layout")
+            idx += size
+            embedded.append(stage)
+            if i < self.suf_nodes:
+                embedded.append(np.concatenate(([0.0], np.zeros(self.nk_suf),
+                                                [max(self.suf_min, 0.0)])))
+        embedded.append(nominal_x[idx:idx+self.ndx_opt])
+        idx += self.ndx_opt
+        if idx != nominal_x.size:
+            raise ValueError("nominal stacked solution has the wrong length")
+        return np.concatenate(embedded)
+
+    def support_range_diagnostic(self, q, contacts):
+        contacts = np.asarray(contacts).reshape(self.n_feet)
+        mask = np.repeat(contacts, 3)
+        J_s = np.array(self.support_jacobian(q))
+        J_d = np.array(self.disturbance_jacobian(q))
+        H = J_s.T[:6, :] @ np.diag(mask)
+        E = J_d.T[:6, :]
+        singular_values = np.linalg.svd(H, compute_uv=False)
+        tolerance = max(H.shape) * np.finfo(float).eps * singular_values[0]
+        rank = int(np.sum(singular_values > tolerance))
+        residual = np.linalg.norm((np.eye(6) - H @ np.linalg.pinv(H)) @ E)
+        return singular_values, rank, residual
+
+    def fixed_state_box_suf(self, q, foot_forces, tau, contacts):
+        """Solve the conservative single-node SUF LP for numeric diagnostics."""
+        contacts = np.asarray(contacts).reshape(self.n_feet)
+        foot_forces = np.asarray(foot_forces).reshape(3 * self.n_feet)
+        tau = np.asarray(tau).reshape(self.nj)
+        rows = 3 * self.n_feet
+        variables = 1 + rows * 3
+        J_s_t = np.array(self.support_jacobian(q)).T
+        J_d_t = np.array(self.disturbance_jacobian(q)).T
+
+        def k_index(row, column):
+            return 1 + column * rows + row
+
+        A_eq, b_eq = [], []
+        for base_row in range(6):
+            for column in range(3):
+                equation = np.zeros(variables)
+                equation[0] = J_d_t[base_row, column]
+                for row in range(rows):
+                    equation[k_index(row, column)] = J_s_t[base_row, row] * contacts[row // 3]
+                A_eq.append(equation)
+                b_eq.append(0.0)
+        for foot in range(self.n_feet):
+            if contacts[foot] == 0:
+                for row in range(3 * foot, 3 * foot + 3):
+                    for column in range(3):
+                        equation = np.zeros(variables)
+                        equation[k_index(row, column)] = 1
+                        A_eq.append(equation)
+                        b_eq.append(0.0)
+
+        A_ub, b_ub = [], []
+        tau_limit = self.robot.joint_torque_max - self.suf_torque_margin
+        for joint in range(self.nj):
+            margin = min(tau_limit[joint] - tau[joint], tau_limit[joint] + tau[joint])
+            for column in range(3):
+                response = np.zeros(variables)
+                response[0] = -J_d_t[6 + joint, column]
+                for row in range(rows):
+                    response[k_index(row, column)] = -J_s_t[6 + joint, row] * contacts[row // 3]
+                A_ub.extend((response, -response))
+                b_ub.extend((margin / np.sqrt(3), margin / np.sqrt(3)))
+
+        friction_rows = [np.array(row).reshape(3) for row in self.friction_pyramid_rows()]
+        for foot in range(self.n_feet):
+            if contacts[foot] == 0:
+                continue
+            force = foot_forces[3*foot:3*foot+3]
+            for friction_row in friction_rows:
+                margin = -friction_row @ force - self.suf_friction_margin
+                for column in range(3):
+                    response = np.zeros(variables)
+                    for local_row in range(3):
+                        response[k_index(3 * foot + local_row, column)] = friction_row[local_row]
+                    A_ub.extend((response, -response))
+                    b_ub.extend((margin / np.sqrt(3), margin / np.sqrt(3)))
+
+        objective = np.zeros(variables)
+        objective[0] = -1
+        return linprog(
+            objective,
+            A_ub=np.array(A_ub), b_ub=np.array(b_ub),
+            A_eq=np.array(A_eq), b_eq=np.array(b_eq),
+            bounds=[(0, None)] + [(None, None)] * (variables - 1),
+            method="highs",
+        )
 
     def get_suf_from_stacked(self, sol_x, node=0):
         if node >= self.suf_nodes:
@@ -264,6 +414,10 @@ class OCPWholeBodyRNEASUF(OCPWholeBodyRNEA):
         return self.U_prev[i][self.tau_idx:self.tau_idx+self.nj]
 
     def warm_start_variables(self):
+        if self.warm_start_mode == "contact_aware" and self.warm_start_context is not None:
+            super().warm_start_variables()
+            return
+
         # Previous solution for dx
         if self.DX_prev is not None:
             for i in range(self.nodes + 1):
@@ -306,6 +460,30 @@ class OCPWholeBodyRNEASUF(OCPWholeBodyRNEA):
 
         if self.lam_g is not None:
             self.opti.set_initial(self.opti.lam_g, self.lam_g)
+
+    def _append_suf_warm_start(self, i, u_warm, context, source,
+                               current_contacts, old_contacts, q):
+        if i >= self.suf_nodes:
+            return u_warm
+
+        u_suf = np.concatenate((
+            [0.0], np.zeros(self.nk_suf), [max(self.suf_min, 0.0)]
+        ))
+        if source < self.suf_nodes and np.array_equal(current_contacts, old_contacts):
+            previous = context["inputs"][source]
+            previous_suf = previous[self.suf_idx[source]:].copy()
+            K_lambda = previous_suf[1:1+self.nk_suf].reshape(
+                (3 * self.n_feet, 3), order="F"
+            )
+            K_lambda[np.repeat(current_contacts == 0, 3), :] = 0
+            rho = previous_suf[0]
+            J_s = np.array(self.support_jacobian(q))
+            J_d = np.array(self.disturbance_jacobian(q))
+            residual = J_s.T[:6, :] @ K_lambda + J_d.T[:6, :] * rho
+            if np.linalg.norm(residual, ord=np.inf) < 1e-6:
+                previous_suf[1:1+self.nk_suf] = K_lambda.reshape(-1, order="F")
+                u_suf = previous_suf
+        return np.concatenate((u_warm, u_suf))
 
     def retract_opti_sol(self, retract_all=True):
         tau_idx = len(self.tau_sol)

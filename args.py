@@ -20,6 +20,8 @@ DYN_ARGS = {
         "suf_slack_weight": 1e4,
         "suf_torque_margin": 0.0,
         "suf_friction_margin": 0.0,
+        "suf_response_bound": "soc_squared",
+        "suf_radius_scale": 100.0,
     },
     "whole_body_aba": {}  # the input just contains joint torques
 }

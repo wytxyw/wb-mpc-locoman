@@ -1,5 +1,6 @@
 import numpy as np
 import casadi as ca
+import pinocchio as pin
 from scipy.interpolate import interp1d
 
 from dynamics import DynamicsWholeBodyTorque
@@ -24,6 +25,10 @@ class OCPWholeBodyRNEA(OCP):
             self.na_opt = self.nv
         else:
             self.na_opt = 0
+
+        self.warm_start_mode = "original"
+        self.warm_start_context = None
+        self.warm_base_residuals = []
 
     def set_weights(self):
         # State and input weights
@@ -138,23 +143,31 @@ class OCPWholeBodyRNEA(OCP):
         dq_next = dx_next[:self.nv]
         dv_next = dx_next[self.nv:]
         # self.opti.subject_to(dq_next == dq + v * dt + 0.5 * a * dt**2)
+        start = self.opti.g.numel()
         self.opti.subject_to(dq_next == dq + v * dt)
         if self.include_acc:
             # Otherwise a inherently uses this finite difference
             self.opti.subject_to(dv_next == dv + a * dt)
+        self.record_constraint_group("state integration", start)
 
         # RNEA constraint
         tau_rnea = self.dyn.rnea_dynamics()(q, v, a, forces)
+        start = self.opti.g.numel()
         self.opti.subject_to(tau_rnea[:6] == [0] * 6)  # base
+        self.record_constraint_group("RNEA base equality", start)
 
         # Torque constraints
         if i < self.tau_nodes:
+            start = self.opti.g.numel()
             self.opti.subject_to(tau_rnea[6:] == tau_j)  # joints
+            self.record_constraint_group("RNEA joint equality", start)
 
             # Torque limits
             tau_min = -self.robot.joint_torque_max
             tau_max = self.robot.joint_torque_max
+            start = self.opti.g.numel()
             self.opti.subject_to(self.opti.bounded(tau_min, tau_j, tau_max))
+            self.record_constraint_group("torque bounds", start)
 
     def get_q(self, i):
         dx = self.DX_opt[i]
@@ -188,6 +201,10 @@ class OCPWholeBodyRNEA(OCP):
         return tau_sol
 
     def warm_start_variables(self):
+        if self.warm_start_mode == "contact_aware" and self.warm_start_context is not None:
+            self._warm_start_contact_aware()
+            return
+
         # Previous solution for dx
         if self.DX_prev is not None:
             for i in range(self.nodes + 1):
@@ -218,6 +235,125 @@ class OCPWholeBodyRNEA(OCP):
 
         if self.lam_g is not None:
             self.opti.set_initial(self.opti.lam_g, self.lam_g)
+
+    def store_warm_start_context(self, x_init, t_current):
+        """Store metadata only after the caller accepts and retracts a solution."""
+        dts = np.array([self.opti.value(dt) for dt in self.dts], dtype=float)
+        absolute_states = []
+        for dx in self.DX_prev:
+            x = self.dyn.state_integrate()(x_init, dx)
+            absolute_states.append(np.array(x).reshape(-1))
+        self.warm_start_context = {
+            "x_init": np.array(x_init).reshape(-1).copy(),
+            "time": float(t_current),
+            "times": np.concatenate(([0.0], np.cumsum(dts))),
+            "states": absolute_states,
+            "inputs": [np.array(u).reshape(-1).copy() for u in self.U_prev],
+            "contacts": np.array(self.opti.value(self.contact_schedule)).copy(),
+        }
+
+    def _warm_start_contact_aware(self):
+        context = self.warm_start_context
+        shift = max(float(self.t_current) - context["time"], 0.0)
+        dts = np.array([self.opti.value(dt) for dt in self.dts], dtype=float)
+        query_times = shift + np.concatenate(([0.0], np.cumsum(dts)))
+        previous_times = context["times"]
+        current_contacts = np.array(self.opti.value(self.contact_schedule))
+        x_init = np.array(self.opti.value(self.x_init)).reshape(-1)
+        warm_states = []
+
+        for i, query in enumerate(query_times):
+            lo, hi, alpha = self._interpolation_indices(previous_times, query)
+            x_lo = context["states"][lo]
+            x_hi = context["states"][hi]
+            q = pin.interpolate(self.model, x_lo[:self.nq], x_hi[:self.nq], alpha)
+            v = (1 - alpha) * x_lo[self.nq:] + alpha * x_hi[self.nq:]
+            x = np.concatenate((q, v))
+            dx = np.array(self.dyn.state_difference()(x_init, x)).reshape(-1)
+            if i == 0:
+                dx[:] = 0
+                x = x_init
+            warm_states.append(x)
+            self.opti.set_initial(self.DX_opt[i], dx)
+
+        self.warm_base_residuals = []
+        input_times = previous_times[:-1]
+        for i, query in enumerate(query_times[:-1]):
+            lo, hi, alpha = self._interpolation_indices(input_times, query)
+            u_lo = context["inputs"][lo]
+            u_hi = context["inputs"][hi]
+            a = (1 - alpha) * u_lo[:self.na_opt] + alpha * u_hi[:self.na_opt]
+            old_forces = (
+                (1 - alpha) * u_lo[self.f_idx:self.tau_idx]
+                + alpha * u_hi[self.f_idx:self.tau_idx]
+            )
+            forces = np.array(self.opti.value(self.f_des)).reshape(-1)
+            old_contact = context["contacts"][:, lo if alpha < 0.5 else hi]
+
+            for foot in range(self.n_feet):
+                sl = slice(3 * foot, 3 * foot + 3)
+                if current_contacts[foot, i] == 0:
+                    forces[sl] = 0
+                elif old_contact[foot] == 1:
+                    forces[sl] = self._project_friction_force(old_forces[sl])
+            if self.arm_ee_frame:
+                forces[3*self.n_feet:] = np.array(
+                    self.opti.value(self.arm_force_des)
+                ).reshape(-1)
+
+            q = warm_states[i][:self.nq]
+            v = warm_states[i][self.nq:]
+            tau_rnea = np.array(self.dyn.rnea_dynamics()(q, v, a, forces)).reshape(-1)
+            mass_matrix = pin.crba(self.model, self.data, q)
+            a[:6] += np.linalg.solve(mass_matrix[:6, :6], -tau_rnea[:6])
+            tau_rnea = np.array(self.dyn.rnea_dynamics()(q, v, a, forces)).reshape(-1)
+            self.warm_base_residuals.append(np.linalg.norm(tau_rnea[:6], ord=np.inf))
+            u_warm = np.concatenate((a, forces))
+            if i < self.tau_nodes:
+                tau = np.clip(
+                    tau_rnea[6:],
+                    -self.robot.joint_torque_max,
+                    self.robot.joint_torque_max,
+                )
+                u_warm = np.concatenate((u_warm, tau))
+            u_warm = self._append_suf_warm_start(
+                i, u_warm, context, lo if alpha < 0.5 else hi,
+                current_contacts[:, i], old_contact, q,
+            )
+            self.opti.set_initial(self.U_opt[i], u_warm)
+
+        # Multipliers correspond to the previous contact mode and are intentionally cleared.
+        self.lam_g = None
+
+    @staticmethod
+    def _interpolation_indices(times, query):
+        query = np.clip(query, times[0], times[-1])
+        hi = min(np.searchsorted(times, query, side="right"), len(times) - 1)
+        lo = max(hi - 1, 0)
+        if hi == lo or times[hi] == times[lo]:
+            return lo, hi, 0.0
+        return lo, hi, float((query - times[lo]) / (times[hi] - times[lo]))
+
+    def _project_friction_force(self, force):
+        force = np.asarray(force, dtype=float).copy()
+        force[2] = max(force[2], 1e-3)
+        tangential = force[:2]
+        scale = self.friction_mu * np.cos(np.pi / self.friction_sides)
+        ratios = [1.0]
+        for j in range(self.friction_sides):
+            direction = np.array([
+                np.cos(2 * np.pi * j / self.friction_sides),
+                np.sin(2 * np.pi * j / self.friction_sides),
+            ])
+            projected = direction @ tangential
+            if projected > 0:
+                ratios.append(0.95 * scale * force[2] / projected)
+        force[:2] *= min(ratios)
+        return force
+
+    def _append_suf_warm_start(self, i, u_warm, context, source,
+                               current_contacts, old_contacts, q):
+        return u_warm
 
     def warm_start_interpolate(self):
         """
