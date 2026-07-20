@@ -33,6 +33,11 @@ class OCP:
         self.mass = self.data.mass[0]
         self.opti = ca.Opti()
 
+        # Contact model defaults. make_ocp() may replace these before setup.
+        self.friction_model = "coulomb"
+        self.friction_mu = 0.9
+        self.friction_sides = 4
+
         # Store solutions
         self.q_sol = []
         self.v_sol = []
@@ -108,7 +113,7 @@ class OCP:
 
         return obj
 
-    def setup_constraints(self, mu=0.9):
+    def setup_constraints(self):
         """
         Constraints that are the same for all OCPs.
         The dynamics constraints are implemented in the subclasses.
@@ -150,11 +155,18 @@ class OCP:
                 in_contact = self.contact_schedule[idx, i]
                 swing_phase = self.swing_schedule[idx, i]
 
-                # Contact: Friction cone
-                f_normal = f_e[2]
-                f_tangent_square = f_e[0]**2 + f_e[1]**2
-                self.opti.subject_to(in_contact * f_normal >= 0)
-                self.opti.subject_to(in_contact * mu**2 * f_normal**2 >= in_contact * f_tangent_square)
+                # Contact: Coulomb cone or its inner regular-pyramid model.
+                if self.friction_model == "coulomb":
+                    f_normal = f_e[2]
+                    f_tangent_square = f_e[0]**2 + f_e[1]**2
+                    self.opti.subject_to(in_contact * f_normal >= 0)
+                    self.opti.subject_to(
+                        in_contact * self.friction_mu**2 * f_normal**2
+                        >= in_contact * f_tangent_square
+                    )
+                else:
+                    for row in self.friction_pyramid_rows():
+                        self.opti.subject_to(in_contact * (row @ f_e) <= 0)
 
                 # Swing: Zero force
                 self.opti.subject_to((1 - in_contact) * f_e == [0] * 3)
@@ -224,6 +236,28 @@ class OCP:
 
     def setup_dynamics_constraints(self, i):
         pass
+
+    def set_friction_model(self, friction_model, friction_mu, friction_sides):
+        if friction_model not in ("coulomb", "pyramid"):
+            raise ValueError("friction_model must be 'coulomb' or 'pyramid'")
+        if friction_mu <= 0:
+            raise ValueError("friction_mu must be positive")
+        if friction_sides < 3:
+            raise ValueError("friction_sides must be at least 3")
+
+        self.friction_model = friction_model
+        self.friction_mu = friction_mu
+        self.friction_sides = friction_sides
+
+    def friction_pyramid_rows(self):
+        # The cos factor makes the regular pyramid an inner approximation.
+        scale = self.friction_mu * np.cos(np.pi / self.friction_sides)
+        rows = []
+        for j in range(self.friction_sides):
+            theta = 2 * np.pi * j / self.friction_sides
+            rows.append(ca.DM([[np.cos(theta), np.sin(theta), -scale]]))
+        rows.append(ca.DM([[0, 0, -1]]))
+        return rows
 
     def get_q(self, i):
         pass

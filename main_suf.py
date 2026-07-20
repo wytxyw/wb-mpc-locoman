@@ -30,13 +30,16 @@ suf_nodes = 2 # optimize SUF on the first nodes
 suf_weight = 1.0
 suf_min = 0.0 # soft minimum SUF [N]
 suf_slack_weight = 1e4
-suf_mu = 0.9
-suf_friction_sides = 4
 suf_torque_margin = 0.0 # Nm
 suf_friction_margin = 0.0 # N
 
+# Shared nominal/SUF contact model
+friction_model = "pyramid" # "coulomb" or "pyramid" (SUF requires pyramid)
+friction_mu = 0.9
+friction_sides = 4
+
 # Gait params
-gait_type = "stand" # "trot", "walk" or "stand"
+gait_type = "walk" # "trot", "walk" or "stand"
 gait_period = 0.8 # seconds
 swing_height = 0.07 # meters
 swing_vel_limits = [0.1, -0.2] # meters/second
@@ -49,10 +52,11 @@ load_compiled_solver = None # None or <filename> in "codegen/lib/"
 
 # MPC benchmark
 mpc_loops = 200
-warmup_loops = 10
+warmup_loops = 0
 deadline_ms = 12.5
 compare_baseline = False
 print_each_solve = False
+debug_suf = True # print raw per-node SUF values on every MPC iteration
 
 
 def make_robot():
@@ -72,8 +76,6 @@ def make_problem(dynamics):
             "suf_weight": suf_weight,
             "suf_min": suf_min,
             "suf_slack_weight": suf_slack_weight,
-            "suf_mu": suf_mu,
-            "suf_friction_sides": suf_friction_sides,
             "suf_torque_margin": suf_torque_margin,
             "suf_friction_margin": suf_friction_margin,
         })
@@ -85,11 +87,38 @@ def make_problem(dynamics):
         nodes=nodes,
         tau_nodes=tau_nodes,
         warm_start=warm_start,
+        friction_model=friction_model,
+        friction_mu=friction_mu,
+        friction_sides=friction_sides,
     )
     ocp.set_time_params(dt_min, dt_max)
     ocp.set_swing_params(swing_height, swing_vel_limits)
     ocp.set_tracking_targets(base_vel_des, arm_vel_des, arm_force_des)
     return ocp
+
+
+def print_suf_debug(ocp, k, t_current, sol_x, cv):
+    if not hasattr(ocp, "get_suf_values_from_stacked"):
+        return
+
+    if k == 0:
+        print("SUF debug contact order: ", ocp.gait_sequence.feet)
+
+    suf = ocp.get_suf_values_from_stacked(sol_x)
+    contact_schedule = np.array(ocp.opti.value(ocp.contact_schedule))
+    contacts = [
+        "".join(str(int(value)) for value in contact_schedule[:, i])
+        for i in range(ocp.suf_nodes)
+    ]
+    negative_nodes = np.flatnonzero(suf < 0).tolist()
+    print(
+        "SUF debug: loop=", k,
+        " time=", t_current,
+        " raw_rho=", np.array2string(suf, precision=10),
+        " contacts=", contacts,
+        " negative_nodes=", negative_nodes,
+        " CV=", cv,
+    )
 
 
 def mpc_loop(ocp):
@@ -129,6 +158,9 @@ def mpc_loop(ocp):
         stacked_params = ocp.opti.value(ocp.opti.p)
         g, lbg, ubg = ocp.g_data(sol_x, stacked_params)
         cv = ocp.constr_viol_norm_inf(g, lbg, ubg)
+
+        if debug_suf:
+            print_suf_debug(ocp, k, t_current, sol_x, cv)
 
         # Retract solution and update x_init
         ocp.retract_stacked_sol(sol_x, retract_all=False)

@@ -18,8 +18,6 @@ DYN_ARGS = {
         "suf_weight": 1.0,
         "suf_min": 0.0,
         "suf_slack_weight": 1e4,
-        "suf_mu": 0.7,
-        "suf_friction_sides": 4,
         "suf_torque_margin": 0.0,
         "suf_friction_margin": 0.0,
     },

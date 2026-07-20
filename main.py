@@ -24,6 +24,11 @@ tau_nodes = 3   # add torque limits for this many nodes
 dt_min = 0.015  # initial time step
 dt_max = 0.08   # final time step
 
+# Contact model
+friction_model = "pyramid"  # "coulomb" or "pyramid"
+friction_mu = 0.9
+friction_sides = 4  # used by the pyramid model
+
 # Gait params
 gait_type = "trot"              # "trot", "walk" or "stand"
 gait_period = 0.8               # seconds
@@ -34,7 +39,7 @@ swing_vel_limits = [0.1, -0.2]  # meters/second
 solver = "fatrop"  # see args.py for options
 warm_start = True
 compile_solver = False
-load_compiled_solver = "libsolver_function.so"  # None or <filename> in "codegen/lib/"
+load_compiled_solver = None  # None or <filename> in "codegen/lib/"
 
 # MPC
 mpc_loops = 200
@@ -136,6 +141,9 @@ def main():
         nodes=nodes,
         tau_nodes=tau_nodes,
         warm_start=warm_start,
+        friction_model=friction_model,
+        friction_mu=friction_mu,
+        friction_sides=friction_sides,
     )
     ocp.set_time_params(dt_min, dt_max)
     ocp.set_swing_params(swing_height, swing_vel_limits)

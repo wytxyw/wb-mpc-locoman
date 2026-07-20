@@ -6,7 +6,14 @@ from .ocp_whole_body_rnea import OCPWholeBodyRNEA
 from .ocp_whole_body_rnea_suf import OCPWholeBodyRNEASUF
 
 
-def make_ocp(dynamics, dyn_args, **kwargs):
+def make_ocp(
+    dynamics,
+    dyn_args,
+    friction_model="coulomb",
+    friction_mu=0.9,
+    friction_sides=4,
+    **kwargs,
+):
     ocp_classes = {
         "centroidal_vel": OCPCentroidalVel,
         "centroidal_acc": OCPCentroidalAcc,
@@ -23,6 +30,12 @@ def make_ocp(dynamics, dyn_args, **kwargs):
     args.update(kwargs)
 
     ocp = ocp_classes[dynamics](**args)
+    ocp.set_friction_model(friction_model, friction_mu, friction_sides)
+    if dynamics == "whole_body_rnea_suf" and friction_model != "pyramid":
+        raise ValueError(
+            "whole_body_rnea_suf requires friction_model='pyramid' so the "
+            "nominal OCP and SUF use the same friction constraints"
+        )
     ocp.setup_problem()
     ocp.set_weights()
 

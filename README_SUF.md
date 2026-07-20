@@ -46,6 +46,12 @@ friction-pyramid limits are imposed row by row with squared two-norm
 constraints. The implementation does not construct or project a task-space
 polytope.
 
+`make_ocp` selects the nominal contact constraint with `friction_model`.
+Use `"coulomb"` for the circular Coulomb cone or `"pyramid"` for its regular
+inner approximation. `friction_mu` and `friction_sides` configure that shared
+model. The SUF formulation requires `"pyramid"`, so its nominal and robust
+constraints use exactly the same rows and friction coefficient.
+
 The SUF options are plain model arguments rather than additional runtime
 CasADi parameters. This keeps the baseline `OCP` and compiled-solver interface
 unchanged. Change the SUF experiment settings at the top of `main_suf.py` and

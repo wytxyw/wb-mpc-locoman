@@ -19,8 +19,6 @@ class OCPWholeBodyRNEASUF(OCPWholeBodyRNEA):
         suf_weight=1.0,
         suf_min=0.0,
         suf_slack_weight=1e4,
-        suf_mu=0.7,
-        suf_friction_sides=4,
         suf_torque_margin=0.0,
         suf_friction_margin=0.0,
     ):
@@ -33,8 +31,6 @@ class OCPWholeBodyRNEASUF(OCPWholeBodyRNEA):
         self.suf_weight = suf_weight
         self.suf_min = suf_min
         self.suf_slack_weight = suf_slack_weight
-        self.suf_mu = suf_mu
-        self.suf_friction_sides = suf_friction_sides
         self.suf_friction_margin = suf_friction_margin
 
         torque_margin = np.asarray(suf_torque_margin)
@@ -214,20 +210,12 @@ class OCPWholeBodyRNEASUF(OCPWholeBodyRNEA):
             self._subject_to_ball_row(K_tau[j, :], tau_max[j] - tau[j])
             self._subject_to_ball_row(K_tau[j, :], tau_max[j] + tau[j])
 
-        # Inner regular polygon of the circular friction cone
-        scale = self.suf_mu * np.cos(np.pi / self.suf_friction_sides)
-        cone_rows = []
-        for j in range(self.suf_friction_sides):
-            theta = 2 * np.pi * j / self.suf_friction_sides
-            cone_rows.append(ca.DM([[np.cos(theta), np.sin(theta), -scale]]))
-        cone_rows.append(ca.DM([[0, 0, -1]]))
-
         for j in range(self.n_feet):
             force = foot_forces[3*j:3*j+3]
             K_foot = K_active[3*j:3*j+3, :]
             in_contact = self.contact_schedule[j, i]
 
-            for row in cone_rows:
+            for row in self.friction_pyramid_rows():
                 # When the foot is in swing, both nominal force and active
                 # recourse are zero. A unit inactive margin keeps the robust
                 # inequality strictly inactive instead of creating a
@@ -265,6 +253,12 @@ class OCPWholeBodyRNEASUF(OCPWholeBodyRNEA):
         )
         idx += self.ndx_opt + self.suf_idx[node]
         return float(np.array(sol_x[idx]).squeeze())
+
+    def get_suf_values_from_stacked(self, sol_x):
+        return np.array([
+            self.get_suf_from_stacked(sol_x, node=i)
+            for i in range(self.suf_nodes)
+        ])
 
     def get_tau_sol(self, i):
         return self.U_prev[i][self.tau_idx:self.tau_idx+self.nj]
